@@ -746,7 +746,7 @@ const DEFAULT_PROPS={fpoint:{},
 };
 const FIELDS={fpoint:[],mosaic:['mtext','bs','mstyle','mshuf'],correct:['xtext','color','width','xnote','nsize','npos'],xmark:['color','width','opacity'],shapes:['shapesel'],textsel:[],pdfedit:['reflow'],tbox:['color','opacity'],cover:['color','ctext'],snapshot:[],pen:['color','glow','width','opacity','dash','pressure','smart'],polyline:['color','glow','width','opacity','dash','ends','closesnap'],polygon:['color','outline','glow','width','opacity','dash','fillc','hatch'],poly:['color','outline','glow','width','opacity','dash','fillc','hatch','ends'],underline:['color','width','opacity'],squiggly:['color','width','opacity'],strike:['color','width','opacity'],highlighter:['color','glow','width','opacity'],eraser:['width'],laser:['lcolor','width'],line:['color','glow','width','opacity','dash','ends'],arrow:['color','glow','width','opacity','dash','ends'],rect:['color','outline','glow','width','opacity','dash','fillc','hatch'],ellipse:['color','outline','glow','width','opacity','dash','fillc','hatch'],text:['ttext','tdir','color','font','size','tstyle','tbg','sx','lh','tadj'],note:['ttext','ncolor','ntc','font','size','tstyle','sx','lh','opacity','npaper'],stamp:['ttext','color','opacity','stampsel'],measure:['color','width','cal'],area:['color','outline','width','dash','fillc','hatch','cal'],calibrate:['cal'],image:['opacity']};
 const LASER_COLORS=[['#39ff14','亮綠'],['#ff2d2d','紅'],['#2ea8ff','藍'],['#ffe500','黃'],['#ff2bd6','洋紅'],['#ffffff','白']];
-const APP_VER='8.5';
+const APP_VER='8.6';
 const WHEEL_V4=['pen','highlighter','eraser','select','arrow','rect','text','pan','act:copy','act:paste','act:cut','act:delete'];
 const WHEEL_DEF=['pen','highlighter','eraser','select','rect','text','act:rotcw','act:more','act:copy','act:paste','act:cut','act:delete'];
 const WMORE_DEF=['act:group','act:ungroup','act:rotccw','act:r45cw','act:dup','act:selall','act:undo','act:redo','act:shsave'];
@@ -863,7 +863,9 @@ const mctx=document.createElement('canvas').getContext('2d');
 const FONT='"Segoe UI","Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif';
 const SERIF='"Times New Roman","PMingLiU","MingLiU","Noto Serif TC",serif',MONO='Consolas,"Courier New",monospace';
 const CJKR=/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF\u3000-\u303F]/,NOSTART=/^[，。、；：！？」』）】〉》,.;:!?)\]}%]/;
-const VMAP={'，':'︐','、':'︑','。':'︒','：':'︓','；':'︔','！':'︕','？':'︖','（':'︵','）':'︶','(':'︵',')':'︶','「':'﹁','」':'﹂','『':'﹃','』':'﹄','【':'︻','】':'︼','《':'︽','》':'︾','〈':'︿','〉':'﹀','—':'︱','–':'︲','…':'︙','‥':'︰','ー':'丨','〔':'︹','〕':'︺','｛':'︷','｝':'︸','［':'﹇','］':'﹈','〜':'≀','～':'≀'};
+const VMAP={'，':'︐','、':'︑','。':'︒','；':'︔','！':'︕','？':'︖'};
+/* 直式時轉 90°（順時針）：括號變 ∩／∪、破折號與刪節號變直線 */
+const VROT=new Set([...'（）()「」『』【】《》〈〉［］[]｛｝{}〔〕〖〗—–―-…‥～〜~ー_：:＝=<>＜＞→←']);
 function layoutVert(a){const sx=a.sx||1,adv=a.size*1.05,colW=(a.lh||1.25)*a.size,cw=a.size*1.1*sx,maxN=a.vh?Math.max(1,Math.floor((a.vh+.5)/adv)):0,cols=[];
  for(const hard of String(a.text||'').split('\n')){const ch=[...hard];if(!maxN||ch.length<=maxN){cols.push(ch);continue}for(let i=0;i<ch.length;i+=maxN)cols.push(ch.slice(i,i+maxN))}
  const n=Math.max(1,cols.length),maxL=Math.max(1,...cols.map(c=>c.length));return{vert:true,cols,lines:cols.map(c=>c.join('')),w:Math.max(0,n-1)*colW+cw,h:Math.max(a.vh||0,maxL*adv),lh:colW,adv,cw}}
@@ -987,7 +989,7 @@ function drawA(ctx,a,doc){if(a._hidden)return;
  case'cover':{ctx.globalAlpha=1;ctx.fillStyle=ctx.strokeStyle=a.color||'#fff';ctx.lineWidth=1.2;ctx.setLineDash([]);const cx=Math.min(a.x,a.x+a.w),cy=Math.min(a.y,a.y+a.h),cw=Math.abs(a.w),chh=Math.abs(a.h);ctx.fillRect(cx,cy,cw,chh);ctx.strokeRect(cx,cy,cw,chh);if(a._live){ctx.strokeStyle='#2ea8ff';ctx.lineWidth=.8;ctx.setLineDash([3,2]);ctx.strokeRect(a.x,a.y,a.w,a.h)}break}
  case'text':{reqFont(a);const Lt=layoutText(a,ctx);const W=Lt.w,H=Lt.h;if(a.bg){const pd=Math.max(1.5,a.size*.18);ctx.save();ctx.globalAlpha=a.opacity??1;ctx.fillStyle=a.bg;ctx.fillRect(a.x-pd,a.y-pd,W+2*pd,H+2*pd);ctx.restore();ctx.fillStyle=a.color||'#000'}
   if(Lt.vert){ctx.font=fontStr(a);ctx.textBaseline='middle';ctx.textAlign='center';const sx=a.sx||1;Lt.cols.forEach((col,k)=>{const cx=a.vert==='lr'?a.x+k*Lt.lh+Lt.cw/2:a.x+W-k*Lt.lh-Lt.cw/2,len=col.length*Lt.adv,oy=a.align==='center'?(H-len)/2:a.align==='right'?H-len:0;
-    col.forEach((c,j)=>{const cy=a.y+oy+j*Lt.adv+Lt.adv/2;ctx.save();ctx.translate(cx,cy);if(sx!==1)ctx.scale(sx,1);ctx.fillText(VMAP[c]||c,0,0);ctx.restore()});
+    col.forEach((c,j)=>{const cy=a.y+oy+j*Lt.adv+Lt.adv/2;ctx.save();ctx.translate(cx,cy);if(sx!==1)ctx.scale(sx,1);if(VROT.has(c))ctx.rotate(Math.PI/2);ctx.fillText(VMAP[c]||c,0,0);ctx.restore()});
     if(a.uline&&col.length){ctx.save();ctx.strokeStyle=a.color||'#000';ctx.lineWidth=Math.max(.6,a.size*.065);ctx.setLineDash([]);ctx.beginPath();const ux=cx+Lt.cw/2+a.size*.04;ctx.moveTo(ux,a.y+oy);ctx.lineTo(ux,a.y+oy+len);ctx.stroke();ctx.restore()}});ctx.textAlign='left';a.w=W;a.h=H;break}
   ctx.font=fontStr(a);ctx.textBaseline='top';const sx=a.sx||1;Lt.lines.forEach((l,k)=>{const lw=ctx.measureText(l).width*sx,dx=a.align==='center'?(W-lw)/2:a.align==='right'?W-lw:0,y=a.y+k*Lt.lh;if(sx!==1){ctx.save();ctx.translate(a.x+dx,0);ctx.scale(sx,1);ctx.fillText(l,0,y);ctx.restore()}else ctx.fillText(l,a.x+dx,y);
    if(a.uline&&l.trim()){ctx.save();ctx.strokeStyle=a.color||'#000';ctx.lineWidth=Math.max(.6,a.size*.065);ctx.setLineDash([]);ctx.beginPath();const uy=y+a.size*1.02;ctx.moveTo(a.x+dx,uy);ctx.lineTo(a.x+dx+lw,uy);ctx.stroke();ctx.restore()}});a.w=W;a.h=H;break}
