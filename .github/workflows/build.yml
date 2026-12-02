@@ -91,10 +91,10 @@ jobs:
           echo "程式資料夾：$(dirname "$PJ")"
       - name: 安裝打包工具
         run: cd "$APPDIR" && npm install --no-audit --no-fund
-      - name: 打包 Windows 安裝檔
+      - name: 打包 Windows 安裝檔＋攜帶版
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: cd "$APPDIR" && npx electron-builder --win nsis --x64 --publish never
+        run: cd "$APPDIR" && npx electron-builder --win nsis portable --x64 --publish never
       - uses: actions/upload-artifact@v6
         with:
           name: Capy-PDF-Windows
