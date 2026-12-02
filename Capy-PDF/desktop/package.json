@@ -1,7 +1,7 @@
 {
   "name": "capy-pdf",
-  "version": "8.6.0",
-  "description": "Capy PDF V8.6 - 自用 PDF 標註工具",
+  "version": "8.7.0",
+  "description": "Capy PDF V8.7 - 自用 PDF 標註工具",
   "author": "Capy",
   "main": "main.js",
   "scripts": {
