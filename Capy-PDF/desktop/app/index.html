@@ -746,7 +746,7 @@ const DEFAULT_PROPS={fpoint:{},
 };
 const FIELDS={fpoint:[],mosaic:['mtext','bs','mstyle','mshuf'],correct:['xtext','color','width','xnote','nsize','npos'],xmark:['color','width','opacity'],shapes:['shapesel'],textsel:[],pdfedit:['reflow'],tbox:['color','opacity'],cover:['color','ctext'],snapshot:[],pen:['color','glow','width','opacity','dash','pressure','smart'],polyline:['color','glow','width','opacity','dash','ends','closesnap'],polygon:['color','outline','glow','width','opacity','dash','fillc','hatch'],poly:['color','outline','glow','width','opacity','dash','fillc','hatch','ends'],underline:['color','width','opacity'],squiggly:['color','width','opacity'],strike:['color','width','opacity'],highlighter:['color','glow','width','opacity'],eraser:['width'],laser:['lcolor','width'],line:['color','glow','width','opacity','dash','ends'],arrow:['color','glow','width','opacity','dash','ends'],rect:['color','outline','glow','width','opacity','dash','fillc','hatch'],ellipse:['color','outline','glow','width','opacity','dash','fillc','hatch'],text:['ttext','color','font','size','tstyle','tbg','sx','lh','tadj'],note:['ttext','ncolor','ntc','font','size','tstyle','sx','lh','opacity','npaper'],stamp:['ttext','color','opacity','stampsel'],measure:['color','width','cal'],area:['color','outline','width','dash','fillc','hatch','cal'],calibrate:['cal'],image:['opacity']};
 const LASER_COLORS=[['#39ff14','亮綠'],['#ff2d2d','紅'],['#2ea8ff','藍'],['#ffe500','黃'],['#ff2bd6','洋紅'],['#ffffff','白']];
-const APP_VER='8.3';
+const APP_VER='8.4';
 const WHEEL_V4=['pen','highlighter','eraser','select','arrow','rect','text','pan','act:copy','act:paste','act:cut','act:delete'];
 const WHEEL_DEF=['pen','highlighter','eraser','select','rect','text','act:rotcw','act:more','act:copy','act:paste','act:cut','act:delete'];
 const WMORE_DEF=['act:group','act:ungroup','act:rotccw','act:r45cw','act:dup','act:selall','act:undo','act:redo','act:shsave'];
@@ -845,6 +845,10 @@ function toast(m,ms=2200){const t=$('#toast');t.textContent=m;t.classList.add('s
 /* ---------- geometry ---------- */
 const docRot=pg=>((pg.baseRot||0)+(pg.rot||0))%360;
 const dispRot=pg=>(docRot(pg)+(S.viewRot||0))%360;
+/* objects created on a rotated page/view are counter-rotated so they read upright on screen */
+const upRot=pg=>{const r=dispRot(pg)%360;return r?-r*Math.PI/180:0};
+function textAnchor(a){const W=a.w||0,H=a.h||0,cx=a.x+W/2,cy=a.y+H/2;return rotP(a.x,a.y,cx,cy,a.rot||0)}
+function placeByAnchor(a,V,W,H){const t=a.rot||0,c=Math.cos(t),sn=Math.sin(t),ox=-W/2*c+H/2*sn,oy=-W/2*sn-H/2*c,cx=V[0]-ox,cy=V[1]-oy;a.x=cx-W/2;a.y=cy-H/2;a.w=W;a.h=H}
 function dispSize(pg,s){const r=dispRot(pg);return r%180?[pg.h*s,pg.w*s]:[pg.w*s,pg.h*s]}
 function pageMatrix(pg,s,rr){const r=rr??dispRot(pg),w=pg.w,h=pg.h;
  if(r===90)return[0,s,-s,0,s*h,0];if(r===180)return[-s,0,0,-s,s*w,s*h];if(r===270)return[0,-s,s,0,0,s*w];return[s,0,0,s,0,0]}
@@ -1511,7 +1515,7 @@ VL('pointerdown',e=>{const doc=cur();if(!doc||e.button===2)return;closeMenus();
  case'shapes':{placeShape(i,pt);return}
  case'text':{const h=topHit(i,pt);if(h&&h.type==='text'){setTimeout(()=>startText(i,null,h),0);return}setTimeout(()=>startText(i,pt),0);return}
  case'note':{{const h=topHit(i,pt);if(h&&h.type==='note'){setTimeout(()=>editAnnText(i,h),0);return}}const a={id:nid(),type:'note',layer:L,x:pt.x-8,y:pt.y-8,w:pr.w||150,h:pr.h||110,color:pr.color||'#ffe873',size:pr.size||12,opacity:pr.opacity??1,text:''};for(const k of['tc','fk','fname','ff','bold','italic','uline','align','sx','lh','nsh','ncurl'])if(pr[k]!=null&&pr[k]!=='')a[k]=pr[k];setTimeout(()=>startNote(i,a,true),0);return}
- case'stamp':{if(!pr.sid||!stampImage(pr.sid,pr.color))pr.sid=defSid();const sti=stampImage(pr.sid,pr.color);if(sti){const w=sti.w,h=sti.h;pushUndo();const a={id:nid(),type:'image',stamp:true,sid:pr.sid||'p:approve',color:pr.color,layer:L,x:pt.x-w/2,y:pt.y-h/2,w,h,src:sti.src,opacity:pr.opacity??1};doc.pages[i].annots.push(a);changed(i);return}mctx.font=`700 15.6px ${FONT}`;const h=30,w=mctx.measureText(pr.label).width+h*.9;pushUndo();doc.pages[i].annots.push({id:nid(),type:'stamp',layer:L,x:pt.x-w/2,y:pt.y-h/2,w,h,label:pr.label,color:pr.color,opacity:1});changed(i);return}
+ case'stamp':{if(!pr.sid||!stampImage(pr.sid,pr.color))pr.sid=defSid();const sti=stampImage(pr.sid,pr.color);if(sti){const w=sti.w,h=sti.h;pushUndo();const a={id:nid(),type:'image',stamp:true,sid:pr.sid||'p:approve',color:pr.color,layer:L,x:pt.x-w/2,y:pt.y-h/2,w,h,src:sti.src,opacity:pr.opacity??1};if(upRot(doc.pages[i]))a.rot=upRot(doc.pages[i]);doc.pages[i].annots.push(a);changed(i);return}mctx.font=`700 15.6px ${FONT}`;const h=30,w=mctx.measureText(pr.label).width+h*.9;pushUndo();doc.pages[i].annots.push({id:nid(),type:'stamp',layer:L,x:pt.x-w/2,y:pt.y-h/2,w,h,label:pr.label,color:pr.color,opacity:1,...(upRot(doc.pages[i])?{rot:upRot(doc.pages[i])}:{})});changed(i);return}
  case'image':S.pendingImg={page:i,pt};$('#fImg').click();return;
  case'underline':case'squiggly':case'strike':{live={tool,page:i,start:pt,cur:pt};textBoxes(doc,doc.pages[i]);break}
  case'mosaic':{if(pr.mtext){live={tool:'mosaicline',page:i,start:pt,cur:pt};textBoxes(doc,doc.pages[i])}else live={tool:'mosaic',page:i,start:pt,cur:pt};break}
@@ -1607,13 +1611,19 @@ function layEditor(){if(!editing)return;if(editing.a.type==='note')return layNot
  const fixedW=!!a.bw&&!a.bwAuto;ta.classList.toggle('wrap',fixedW);ta.style.height='auto';
  if(fixedW)ta.style.width=(a.bw*s/sx)+'px';else{ta.style.width='auto';ta.style.width=Math.max(40,ta.scrollWidth+6)+'px'}
  ta.style.height=Math.max(ta.scrollHeight,(a.bh||0)*s)+'px';
- const h=editing.hd;if(h){const w=ta.offsetWidth*sx;h.style.left=(X+w-6)+'px';h.style.top=(Y+ta.offsetHeight-6)+'px'}}
+ const h=editing.hd;
+ if(a.type==='text'&&(a.rot||dispRot(pg))){if(!editing.V){if(!a.w){const L0=layoutText({...a,text:a.text||' '});if(a.text){a.w=L0.w;a.h=L0.h}}editing.V=textAnchor(a)}
+  const L=layoutText({...a,text:ta.value||' '});placeByAnchor(a,editing.V,L.w,L.h);const M=pageMatrix(pg,s),[CX,CY]=applyM(M,a.x+L.w/2,a.y+L.h/2);let T=(dispRot(pg)*Math.PI/180+(a.rot||0))%(Math.PI*2);if(T>Math.PI)T-=Math.PI*2;if(T<-Math.PI)T+=Math.PI*2;if(Math.abs(T)<1e-3)T=0;
+  if(T){ta.style.left=(CX-ta.offsetWidth/2)+'px';ta.style.top=(CY-ta.offsetHeight/2)+'px';ta.style.transformOrigin='50% 50%';ta.style.transform=`rotate(${T}rad)`+(sx!==1?` scaleX(${sx})`:'');if(h)h.style.display='none'}
+  else{const[AX,AY]=applyM(M,editing.V[0],editing.V[1]);ta.style.left=AX+'px';ta.style.top=AY+'px';ta.style.transformOrigin='0 0';ta.style.transform=sx!==1?`scaleX(${sx})`:'';if(h){h.style.display='';h.style.left=(AX+ta.offsetWidth*sx-6)+'px';h.style.top=(AY+ta.offsetHeight-6)+'px'}}return}
+ if(h){const w=ta.offsetWidth*sx;h.style.left=(X+w-6)+'px';h.style.top=(Y+ta.offsetHeight-6)+'px'}}
 function lockBox(a){if(a.bwAuto){a.bwAuto=false;return}if(!editing||editing.a!==a||a.bw)return;const w=layoutText({...a,text:editing.ta.value||' '}).w;a.bw=Math.max(a.size*1.5,w+1)}
 function restyleEditor(noFocus){if(!editing)return;layEditor();if(!noFocus){const ta=editing.ta;setTimeout(()=>{if(editing&&editing.ta===ta)ta.focus()},0)}}
 const editTargets=()=>{const sel=S.tool==='select'?selAnnots().filter(a=>a.type==='text'||a.type==='note'):[];if(sel.length)return sel;if(editing&&editing.a&&(editing.a.type==='text'||editing.a.type==='note'))return[editing.a];return null};
 const TXTP=()=>P(S.tool==='note'?'note':'text');
 function startText(i,pt,existing){const doc=cur(),pe=pageEls[i],pg=doc.pages[i],s=doc.zoom,pr=P('text');if(!pe)return;
  const a=existing||Object.assign({id:nid(),type:'text',layer:doc.activeLayer,x:pt.x,y:pt.y-pr.size*.6,text:'',size:pr.size,color:pr.color},Object.fromEntries(['fname','ff','fk','bold','italic','uline','bg'].filter(k=>pr[k]).map(k=>[k,pr[k]])),pr.align&&pr.align!=='left'?{align:pr.align}:{});
+ if(!existing&&upRot(pg)){a.rot=upRot(pg);const M=pageMatrix(pg,s),D=applyM(M,pt.x,pt.y),q=new DOMMatrix(M).inverse().transformPoint({x:D[0],y:D[1]-pr.size*.6*s});a.x=q.x;a.y=q.y}
  const ta=document.createElement('textarea');ta.className='txtedit';const[X,Y]=applyM(pageMatrix(pg,s),a.x,a.y);
  Object.assign(ta.style,{left:X+'px',top:Y+'px',fontSize:a.size*s+'px',color:a.color,fontFamily:fontOf(a),lineHeight:String(a.lh||1.25),fontWeight:a.bold?'700':''});if(a.bw)ta.classList.add('wrap');Object.assign(ta.style,{fontStyle:a.italic?'italic':'',textDecoration:a.uline?'underline':'',textAlign:a.align||'left'});if(a.bg)ta.style.background=a.bg;if(a.sx&&a.sx!==1){ta.style.transform=`scaleX(${a.sx})`;ta.style.transformOrigin='0 0'}ta.value=a.text;ta.spellcheck=false;
  pe.el.appendChild(ta);editing={page:i,a,ta,isNew:!existing};if(existing){a._hidden=true;drawAnn(i)}
@@ -1626,7 +1636,7 @@ function startText(i,pt,existing){const doc=cur(),pe=pageEls[i],pg=doc.pages[i],
  ta.addEventListener('keydown',ev=>{ev.stopPropagation();if(ev.key==='Escape'||(ev.key==='Enter'&&(ev.ctrlKey||ev.metaKey)))ta.blur()});
  ta.addEventListener('pointerdown',ev=>ev.stopPropagation());
  setTimeout(()=>{ta.focus();if(existing)ta.select()},0);renderProps()}
-function commitText(){if(!editing)return;const{page,a,ta,isNew,hd}=editing;if(hd)hd.remove();if(isNew&&!a.bw&&!a.pe&&a.type==='text'){const w=layoutText({...a,text:ta.value||' '}).w;a.bw=Math.max(a.size*1.5,w+1);a.bwAuto=true}if(a.type==='text'&&a.bwAuto){const w=layoutText({...a,text:ta.value||' ',bw:0}).w;a.bw=Math.max(a.size*1.5,w+1)}editing=null;setTimeout(()=>{if(!editing)renderProps()},0);const txt=ta.value.replace(/\s+$/,'');ta.remove();delete a._hidden;delete a._edit;const d=cur();if(!d)return;const pg=d.pages[page];
+function commitText(){if(!editing)return;const{page,a,ta,isNew,hd,V}=editing;if(hd)hd.remove();if(isNew&&!a.bw&&!a.pe&&a.type==='text'){const w=layoutText({...a,text:ta.value||' '}).w;a.bw=Math.max(a.size*1.5,w+1);a.bwAuto=true}if(a.type==='text'&&a.bwAuto){const w=layoutText({...a,text:ta.value||' ',bw:0}).w;a.bw=Math.max(a.size*1.5,w+1)}editing=null;setTimeout(()=>{if(!editing)renderProps()},0);const txt=ta.value.replace(/\s+$/,'');if(V&&a.type==='text'){const L=layoutText({...a,text:txt||' '});placeByAnchor(a,V,L.w,L.h)}ta.remove();delete a._hidden;delete a._edit;const d=cur();if(!d)return;const pg=d.pages[page];
  if(a._ghost){delete a._ghost;pg.annots=pg.annots.filter(x=>x!==a);if(txt){pushUndo();a.text=txt;pg.annots.push(a);changed(page)}else drawAnn(page);return}
  if(isNew){if(txt){pushUndo();a.text=txt;pg.annots.push(a);changed(page)}}
  else if(txt!==a.text){pushUndo();if(!txt){flowRemove(pg,a);pg.annots=pg.annots.filter(x=>x!==a)}else a.text=txt;changed(page)}else drawAnn(page)}
@@ -2451,7 +2461,7 @@ async function insertImage(file,page,pt){const doc=cur();if(!doc)return;let src;
  if(page==null){page=S.curPage}const pg=doc.pages[page];
  let w=im.naturalWidth*.75,h=im.naturalHeight*.75;const mx=pg.w*.5;if(w>mx){h=h*mx/w;w=mx}
  if(!pt)pt={x:pg.w/2,y:pg.h/2};
- pushUndo();const a={id:nid(),type:'image',layer:doc.activeLayer,x:pt.x-w/2,y:pt.y-h/2,w,h,src,opacity:1};pg.annots.push(a);setTool('select',true);setSel(page,[a.id]);changed(page)}
+ pushUndo();const a={id:nid(),type:'image',layer:doc.activeLayer,x:pt.x-w/2,y:pt.y-h/2,w,h,src,opacity:1};if(upRot(pg))a.rot=upRot(pg);pg.annots.push(a);setTool('select',true);setSel(page,[a.id]);changed(page)}
 $('#fImg').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const p=S.pendingImg||{};S.pendingImg=null;insertImage(f,p.page,p.pt)});
 $('#fOpen').addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';for(const f of fs)await openPdfFile(f)});
 document.addEventListener('paste',e=>{if(e.target.closest&&e.target.closest('input,textarea'))return;if(!cur())return;const items=[...(e.clipboardData?.items||[])];const imgItem=items.find(it=>it.type.startsWith('image/'));
