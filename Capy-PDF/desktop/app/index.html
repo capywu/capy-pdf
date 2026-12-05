@@ -800,7 +800,7 @@ const DEFAULT_PROPS={table:{rows:3,cols:4,color:'#111111',size:11,opacity:1,bc:'
 };
 const FIELDS={table:['tbl','color','size','opacity'],audio:[],fpoint:[],fpen:['color','width','opacity','nib','nibr'],wcolor:['color','width','opacity','wet'],crayon:['color','width','opacity','grain'],chalk:['color','width','opacity','grain'],arc:['color','glow','width','opacity','dash','ends','arcb'],mosaic:['mtext','bs','mstyle','mshuf'],correct:['xtext','color','width','xnote','nsize','npos'],xmark:['color','width','opacity'],shapes:['shapesel'],textsel:[],pdfedit:['reflow'],tbox:['color','opacity'],cover:['color','ctext'],snapshot:[],pen:['color','glow','width','opacity','dash','pressure','smart'],polyline:['color','glow','width','opacity','dash','ends','closesnap'],polygon:['color','outline','glow','width','opacity','dash','fillc','hatch'],poly:['color','outline','glow','width','opacity','dash','fillc','hatch','ends'],underline:['color','width','opacity'],squiggly:['color','width','opacity'],strike:['color','width','opacity'],highlighter:['color','glow','width','opacity'],eraser:['width'],laser:['lcolor','width'],line:['color','glow','width','opacity','dash','ends'],arrow:['color','glow','width','opacity','dash','ends'],rect:['color','outline','glow','width','opacity','dash','fillc','hatch'],ellipse:['color','outline','glow','width','opacity','dash','fillc','hatch'],text:['ttext','tdir','color','font','size','tstyle','tbg','sx','lh','tadj'],note:['ttext','ncolor','ntc','font','size','tstyle','sx','lh','opacity','npaper'],stamp:['ttext','color','opacity','stampsel'],measure:['color','width','cal'],area:['color','outline','width','dash','fillc','hatch','cal'],calibrate:['cal'],image:['imged','opacity']};
 const LASER_COLORS=[['#39ff14','亮綠'],['#ff2d2d','紅'],['#2ea8ff','藍'],['#ffe500','黃'],['#ff2bd6','洋紅'],['#ffffff','白']];
-const APP_VER='11.3';
+const APP_VER='11.4';
 const WHEEL_V4=['pen','highlighter','eraser','select','arrow','rect','text','pan','act:copy','act:paste','act:cut','act:delete'];
 const WHEEL_DEF=['pen','highlighter','eraser','select','rect','text','act:rotcw','act:more','act:copy','act:paste','act:cut','act:delete'];
 const WMORE_DEF=['act:group','act:ungroup','act:rotccw','act:r45cw','act:dup','act:selall','act:undo','act:redo','act:shsave'];
@@ -898,7 +898,7 @@ function toast(m,ms=2200){const t=$('#toast');t.textContent=m;t.classList.add('s
 
 /* ---------- geometry ---------- */
 const docRot=pg=>((pg.baseRot||0)+(pg.rot||0))%360;
-const dispRot=pg=>(docRot(pg)+(S.viewRot||0))%360;
+const dispRot=pg=>(docRot(pg)+(pg._vrot||0))%360;
 /* objects created on a rotated page/view are counter-rotated so they read upright on screen */
 const upRot=pg=>{const r=dispRot(pg)%360;return r?-r*Math.PI/180:0};
 function textAnchor(a){const W=a.w||0,H=a.h||0,cx=a.x+W/2,cy=a.y+H/2;return rotP(a.x,a.y,cx,cy,a.rot||0)}
@@ -2290,7 +2290,7 @@ function openCatMenu(btn){const id=btn.dataset.cat;const c=CATS.find(x=>x.id===i
  (e,m)=>{const st=e.target.closest('[data-star]');if(st){addFav(st.dataset.star);st.classList.toggle('f',favCount(st.dataset.star)>0);st.title='以目前設定加入常用工具列（已有 '+favCount(st.dataset.star)+' 個）';return}const it=e.target.closest('[data-t]');if(it){setTool(it.dataset.t);closeMenus()}})}
 
 for(const __el of[$('#pp'),$('#ppop'),$('#qp')])__el.addEventListener('contextmenu',e=>{const b=e.target.closest('.sw[data-sw]');if(!b)return;e.preventDefault();if(S.lpDrag)return;openPop(b,{grp:b.dataset.grp||null,color:b.dataset.sw})});
-function rotateView(d){S.viewRot=((S.viewRot||0)+d+360)%360;panes.forEach(p=>withPane(p,()=>{if(cur())buildViewer1(S.curPage)}));renderPanel();toast(S.viewRot?'顯示旋轉 '+S.viewRot+'°（不影響存檔）':'已恢復原始方向')}
+function rotateView(d){const doc=cur();if(!doc)return;const pi=S.curPage,pg=doc.pages[pi];if(!pg)return;pg._vrot=((pg._vrot||0)+d+360)%360;if(!pg._vrot)delete pg._vrot;panes.forEach(p=>withPane(p,()=>{if(cur())buildViewer1(pi)}));renderPanel();toast(pg._vrot?`第 ${pi+1} 頁顯示旋轉 ${pg._vrot}°（只轉這一頁，不影響存檔）`:`第 ${pi+1} 頁已恢復原始方向`)}
 let peekT=0;function peekStatus(ms=1000){const st=$('#status');st.classList.add('peek');clearTimeout(peekT);if(S.statusPin)return;peekT=setTimeout(()=>{if(S.statusPin||st.matches(':hover'))peekStatus(ms);else st.classList.remove('peek')},ms)}
 for(const ev of['pointermove','pointerdown'])document.addEventListener(ev,e=>{if(S.fs&&e.clientY>innerHeight-44)peekStatus()},{passive:true});
 function toggleFS(on){S.fs=on;document.body.classList.toggle('fs',on);try{if(on&&!document.fullscreenElement&&document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{});else if(!on&&document.fullscreenElement)document.exitFullscreen().catch(()=>{})}catch(_){}
