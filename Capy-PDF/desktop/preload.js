@@ -12,5 +12,7 @@ contextBridge.exposeInMainWorld('inkdeskHost', {
   isMac: process.platform === 'darwin',
   onMenuCmd: cb => ipcRenderer.on('menu-cmd', (_e, c) => cb(c)),
   readFont: n => ipcRenderer.invoke('read-font', n),
+  frameless: true,
+  setTheme: dark => ipcRenderer.send('set-theme', !!dark),
   getPath: f => { try { return webUtils.getPathForFile(f); } catch (e) { return null; } }
 });

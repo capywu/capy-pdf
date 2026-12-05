@@ -73,6 +73,7 @@ if (!app.requestSingleInstanceLock()) {
     if (r.canceled) return [];
     return r.filePaths.map(p => ({ name: path.basename(p), data: fs.readFileSync(p), path: p }));
   });
+  ipcMain.on('set-theme', (_e, dark) => { try { if (win && process.platform !== 'darwin' && win.setTitleBarOverlay) win.setTitleBarOverlay(dark ? { color: '#1c1c20', symbolColor: '#d4d4d8' } : { color: '#f8f8fa', symbolColor: '#3f3f46' }); } catch (e) { } });
   ipcMain.handle('read-font', async (_e, n) => { if (!/^seal\d+\.woff$/.test(String(n))) return null; try { return fs.readFileSync(path.join(__dirname, 'app', 'fonts', n)); } catch (e) { return null; } });
   ipcMain.handle('save-pdf', async (_e, p, data) => { fs.writeFileSync(p, Buffer.from(data)); return true; });
   ipcMain.handle('save-as', async (_e, name, data) => {
@@ -92,9 +93,10 @@ if (!app.requestSingleInstanceLock()) {
     if (b) { const vis = screen.getAllDisplays().some(d => { const a = d.workArea; return b.x < a.x + a.width - 80 && b.x + b.width > a.x + 80 && b.y < a.y + a.height - 60 && b.y + b.height > a.y + 20; }); if (!vis) b = null; }
     win = new BrowserWindow({
       width: b ? b.width : 1400, height: b ? b.height : 900, x: b ? b.x : undefined, y: b ? b.y : undefined, minWidth: 900, minHeight: 600,
-      backgroundColor: '#18181b', title: 'Capy PDF V9.2' + (PORTABLE_DIR ? ' 攜帶版' : ''),
+      backgroundColor: '#18181b', title: 'Capy PDF V9.3' + (PORTABLE_DIR ? ' 攜帶版' : ''),
       icon: path.join(__dirname, 'build', 'icon.png'),
       autoHideMenuBar: true, show: false,
+      ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 13 } } : { titleBarStyle: 'hidden', titleBarOverlay: { color: '#1c1c20', symbolColor: '#d4d4d8', height: 40 } }),
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true }
     });
     win.once('ready-to-show', () => { if (!st || st.maximized) win.maximize(); if (st && st.fullscreen) win.setFullScreen(true); win.show(); });
@@ -110,7 +112,7 @@ if (!app.requestSingleInstanceLock()) {
       win.webContents.send('close-request');
       clearTimeout(ackT);
       ackT = setTimeout(() => {   // 畫面沒有回應時的備援
-        const c = dialog.showMessageBoxSync(win, { type: 'warning', buttons: ['關閉', '取消'], defaultId: 1, cancelId: 1, title: 'Capy PDF V9.2' + (PORTABLE_DIR ? ' 攜帶版' : ''), message: '程式沒有回應，確定要關閉嗎？未儲存的變更會遺失。' });
+        const c = dialog.showMessageBoxSync(win, { type: 'warning', buttons: ['關閉', '取消'], defaultId: 1, cancelId: 1, title: 'Capy PDF V9.3' + (PORTABLE_DIR ? ' 攜帶版' : ''), message: '程式沒有回應，確定要關閉嗎？未儲存的變更會遺失。' });
         if (c === 0) { allowClose = true; win.close(); }
       }, 2500);
     });
@@ -130,7 +132,7 @@ if (!app.requestSingleInstanceLock()) {
       if (allowClose) { e.preventDefault(); return; }
       const c = dialog.showMessageBoxSync(win, {
         type: 'warning', buttons: ['不儲存並關閉', '取消'], defaultId: 1, cancelId: 1,
-        title: 'Capy PDF V9.2' + (PORTABLE_DIR ? ' 攜帶版' : ''), message: '有文件的標註還沒匯出成 PDF，確定要關閉嗎？'
+        title: 'Capy PDF V9.3' + (PORTABLE_DIR ? ' 攜帶版' : ''), message: '有文件的標註還沒匯出成 PDF，確定要關閉嗎？'
       });
       if (c === 0) e.preventDefault();
     });
