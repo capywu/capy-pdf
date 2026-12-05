@@ -63,7 +63,7 @@ jobs:
           rm -rf dmgroot && mkdir dmgroot
           cp -R "$APP" dmgroot/
           ln -s /Applications dmgroot/Applications
-          hdiutil create -volname "Capy PDF" -srcfolder dmgroot -ov -format UDZO "dist/Capy-PDF-Mac-arm64-$VER.dmg"
+          for n in 1 2 3 4; do hdiutil create -volname "Capy PDF" -srcfolder dmgroot -ov -format UDZO "dist/Capy-PDF-Mac-arm64-$VER.dmg" && break; echo "hdiutil 忙碌中，第 $n 次重試"; sleep 15; [ $n = 4 ] && exit 1; done
       - uses: actions/upload-artifact@v6
         with:
           name: Capy-PDF-Mac
