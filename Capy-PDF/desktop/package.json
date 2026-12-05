@@ -1,7 +1,7 @@
 {
   "name": "capy-pdf",
-  "version": "9.1.0",
-  "description": "Capy PDF V9.1 - 自用 PDF 標註工具",
+  "version": "9.2.0",
+  "description": "Capy PDF V9.2 - 自用 PDF 標註工具",
   "author": "Capy",
   "main": "main.js",
   "scripts": {
@@ -54,6 +54,12 @@
         "ext": "pdf",
         "name": "PDF 文件",
         "description": "PDF 文件",
+        "role": "Editor"
+      },
+      {
+        "ext": "capypdf",
+        "name": "Capy PDF 專案檔",
+        "description": "Capy PDF 專案檔（可繼續編輯註解）",
         "role": "Editor"
       }
     ],

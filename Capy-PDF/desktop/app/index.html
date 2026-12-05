@@ -340,7 +340,7 @@ body.dragging .drop,body.dragging .vw{outline:2px dashed var(--accent);outline-o
   <main id="stage"><div id="panes"><div id="viewer" class="vw act" data-tool="pen"></div></div><div id="fav" class="favbar"></div><div id="fav2" class="favbar" style="display:none"></div><div id="rdock"></div><div id="pptab" title="顯示屬性面板｜按住可上下拖曳調整位置"></div><div id="ftbs"></div><div id="pp" class="dock"><div id="ppRs" title="拖曳調整面板寬度"></div><div class="pph" title="拖曳可移出成浮動視窗；拖回右側邊緣會自動吸附"><svg class="ic grip" viewBox="0 0 24 24" style="stroke-width:3"><path d="M9 6h.01 M15 6h.01 M9 12h.01 M15 12h.01 M9 18h.01 M15 18h.01"/></svg><span class="ttl" id="ppTitle">屬性</span><button class="ib" data-act="pphide" id="ppHideBtn" title="隱藏到側邊標籤（增加顯示空間）"></button><button class="ib" data-act="qptoggle" id="ppQpBtn"></button><button class="ib" data-act="ppslim" id="ppSlimBtn"></button><button class="ib" data-act="ppdock" id="ppDockBtn"></button><button class="ib" data-act="ppmin" id="ppMinBtn"></button></div><div id="props"></div></div></main>
   <footer id="status"></footer>
 </div>
-<input type="file" id="fOpen" accept="application/pdf,.pdf" multiple hidden>
+<input type="file" id="fOpen" accept="application/pdf,.pdf,.capypdf" multiple hidden>
 <input type="file" id="fImg" accept="image/*" hidden>
 <input type="file" id="fStamp" accept="image/*" hidden>
 <input type="file" id="fMerge" accept="application/pdf,.pdf" multiple hidden>
@@ -756,7 +756,7 @@ const DEFAULT_PROPS={fpoint:{},
 };
 const FIELDS={fpoint:[],mosaic:['mtext','bs','mstyle','mshuf'],correct:['xtext','color','width','xnote','nsize','npos'],xmark:['color','width','opacity'],shapes:['shapesel'],textsel:[],pdfedit:['reflow'],tbox:['color','opacity'],cover:['color','ctext'],snapshot:[],pen:['color','glow','width','opacity','dash','pressure','smart'],polyline:['color','glow','width','opacity','dash','ends','closesnap'],polygon:['color','outline','glow','width','opacity','dash','fillc','hatch'],poly:['color','outline','glow','width','opacity','dash','fillc','hatch','ends'],underline:['color','width','opacity'],squiggly:['color','width','opacity'],strike:['color','width','opacity'],highlighter:['color','glow','width','opacity'],eraser:['width'],laser:['lcolor','width'],line:['color','glow','width','opacity','dash','ends'],arrow:['color','glow','width','opacity','dash','ends'],rect:['color','outline','glow','width','opacity','dash','fillc','hatch'],ellipse:['color','outline','glow','width','opacity','dash','fillc','hatch'],text:['ttext','tdir','color','font','size','tstyle','tbg','sx','lh','tadj'],note:['ttext','ncolor','ntc','font','size','tstyle','sx','lh','opacity','npaper'],stamp:['ttext','color','opacity','stampsel'],measure:['color','width','cal'],area:['color','outline','width','dash','fillc','hatch','cal'],calibrate:['cal'],image:['opacity']};
 const LASER_COLORS=[['#39ff14','亮綠'],['#ff2d2d','紅'],['#2ea8ff','藍'],['#ffe500','黃'],['#ff2bd6','洋紅'],['#ffffff','白']];
-const APP_VER='9.1';
+const APP_VER='9.2';
 const WHEEL_V4=['pen','highlighter','eraser','select','arrow','rect','text','pan','act:copy','act:paste','act:cut','act:delete'];
 const WHEEL_DEF=['pen','highlighter','eraser','select','rect','text','act:rotcw','act:more','act:copy','act:paste','act:cut','act:delete'];
 const WMORE_DEF=['act:group','act:ungroup','act:rotccw','act:r45cw','act:dup','act:selall','act:undo','act:redo','act:shsave'];
@@ -1047,13 +1047,37 @@ async function loadSource(file){let buf;try{buf=new Uint8Array(await file.arrayB
  for(let i=1;i<=pdf.numPages;i++){const pr=pdf.getPage(i);src.proxies[i-1]=pr;const p=await pr;const[x0,y0,x1,y1]=p.view;pages.push({key:nid(),src:'pdf',sid,index:i-1,w:x1-x0,h:y1-y0,baseRot:p.rotate||0,rot:0,annots:[]})}
  let outline=null;try{outline=await pdf.getOutline()}catch(e){}
  return{sid,src,pages,outline}}
+/* ---------- Capy project file (.capypdf): original PDFs + every editable annotation ---------- */
+const PROJ_MAGIC='CAPYPDF1';
+const isProjFile=f=>f&&/\.capypdf$/i.test(f.name||'');
+async function openAnyFile(file,meta){if(isProjFile(file))return openProjectFile(file,meta);if(file.type&&file.type!=='application/pdf'&&!/\.pdf$/i.test(file.name)){try{const h=new Uint8Array(await file.slice(0,8).arrayBuffer());if(new TextDecoder().decode(h)===PROJ_MAGIC)return openProjectFile(file,meta)}catch(e){}}return openPdfFile(file.type==='application/pdf'?file:new File([file],file.name,{type:'application/pdf'}),meta)}
+async function buildProject(doc){commitText();const used=new Set(doc.pages.filter(p=>p.src==='pdf').map(p=>p.sid));const parts=[],m={app:'Capy PDF',ver:APP_VER,format:1,saved:new Date().toISOString(),name:doc.name,mainSrc:doc.mainSrc,layers:doc.layers,activeLayer:doc.activeLayer,cal:doc.cal,template:doc.template,rasters:doc.rasters||{},pages:doc.pages,sources:{}};let off=0;
+ for(const sid of used){const sr=doc.sources[sid];if(!sr||!sr.bytes)continue;m.sources[sid]={name:sr.name||'',off,len:sr.bytes.length};parts.push(sr.bytes);off+=sr.bytes.length}
+ const js=new TextEncoder().encode(JSON.stringify(m,(k,v)=>(typeof k==='string'&&k[0]==='_')?undefined:v)),hd=new Uint8Array(12);hd.set(new TextEncoder().encode(PROJ_MAGIC),0);new DataView(hd.buffer).setUint32(8,js.length,true);
+ return new Blob([hd,js,...parts],{type:'application/octet-stream'})}
+async function openProjectFile(file,meta){meta=meta||{};toast('正在開啟專案 '+file.name+'…',8000);let buf;try{buf=new Uint8Array(await file.arrayBuffer())}catch(e){toast('無法讀取 '+file.name);return}
+ if(buf.length<12||new TextDecoder().decode(buf.subarray(0,8))!==PROJ_MAGIC){toast(file.name+' 不是 Capy PDF 專案檔',4000);return}
+ let m;try{const n=new DataView(buf.buffer,buf.byteOffset).getUint32(8,true);m=JSON.parse(new TextDecoder().decode(buf.subarray(12,12+n)));m._base=12+n}catch(e){toast('專案檔已損毀，無法開啟',4000);return}
+ const sources={};try{for(const[sid,inf]of Object.entries(m.sources||{})){const bytes=buf.slice(m._base+inf.off,m._base+inf.off+inf.len);const pdf=await pdfjsLib.getDocument(Object.assign({data:bytes.slice()},PDFJS_OPTS)).promise;const src={pdf,bytes,proxies:{},name:inf.name};for(let i=0;i<pdf.numPages;i++)src.proxies[i]=pdf.getPage(i+1);sources[sid]=src}}catch(e){toast('專案內的 PDF 無法讀取',4000);return}
+ const doc=newDoc(m.name||file.name.replace(/\.capypdf$/i,''),m.pages||[],sources,m.mainSrc);Object.assign(doc,{layers:m.layers&&m.layers.length?m.layers:doc.layers,activeLayer:m.activeLayer||doc.activeLayer,cal:m.cal||doc.cal,template:m.template||doc.template,rasters:m.rasters||{},isProj:true});
+ if(!doc.layers.some(l=>l.id===doc.activeLayer))doc.activeLayer=doc.layers[doc.layers.length-1].id;
+ try{if(doc.mainSrc&&sources[doc.mainSrc])doc.outline=await sources[doc.mainSrc].pdf.getOutline()}catch(e){}
+ if(!meta.path&&HOST&&HOST.getPath){try{meta.path=HOST.getPath(file)||null}catch(e){}}doc.projPath=meta.path||null;doc.projHandle=meta.handle||null;doc.filePath=null;doc.fileHandle=null;
+ addDoc(doc);try{await ensureDocFonts(doc);redrawAll()}catch(e){}toast('已開啟專案 '+file.name+'，可繼續編輯所有註解')}
+async function saveProject(doc,asNew){if(!doc)return toast('沒有可儲存的文件');cancelLive();let blob;try{blob=await buildProject(doc)}catch(e){toast('專案儲存失敗：'+(e&&e.message||e),5000);return}
+ const bytes=new Uint8Array(await blob.arrayBuffer()),def=(doc.name||'文件')+'.capypdf',done=(nm)=>{doc.isProj=true;doc.dirty=false;renderTabs();toast('已儲存專案 '+nm+'（下次開啟可繼續編輯）')};
+ try{if(!asNew&&doc.projPath&&HOST&&HOST.savePdf){await HOST.savePdf(doc.projPath,bytes);return done(doc.projPath.split(/[\\/]/).pop())}
+  if(!asNew&&doc.projHandle){const w=await doc.projHandle.createWritable();await w.write(bytes);await w.close();return done(doc.projHandle.name)}
+  if(HOST&&HOST.saveAs){const pth=await HOST.saveAs(def,bytes);if(pth){doc.projPath=pth;doc.projHandle=null;doc.name=pth.split(/[\\/]/).pop().replace(/\.capypdf$/i,'');done(pth)}return}
+  if(window.showSaveFilePicker){try{const h=await window.showSaveFilePicker({suggestedName:def,types:[{description:'Capy PDF 專案檔',accept:{'application/octet-stream':['.capypdf']}}]});const w=await h.createWritable();await w.write(bytes);await w.close();doc.projHandle=h;doc.projPath=null;doc.name=h.name.replace(/\.capypdf$/i,'');return done(h.name)}catch(e){if(e&&e.name==='AbortError')return}}
+  if(await saveBlob(def,blob)){doc.isProj=true;doc.dirty=false;renderTabs()}}catch(e){toast('專案儲存失敗：'+(e&&e.message||e),5000)}}
 async function openPdfFile(file,meta){toast('正在開啟 '+file.name+'…',6000);const r=await loadSource(file);if(!r)return;
  const doc=newDoc(file.name.replace(/\.pdf$/i,''),r.pages,{[r.sid]:r.src},r.sid);doc.outline=r.outline;meta=meta||{};if(!meta.path&&HOST&&HOST.getPath){try{meta.path=HOST.getPath(file)||null}catch(e){}}doc.filePath=meta.path||null;doc.fileHandle=meta.handle||null;addDoc(doc);toast('已開啟 '+file.name)}
 function addDoc(doc){saveScroll();S.docs.push(doc);S.active=S.docs.length-1;S.sel=null;refreshAll()}
 function saveScroll(){const d=cur();if(d)d.scroll=viewer.scrollTop}
 function switchDoc(i){if(i===S.active)return;commitText();cancelLive();saveScroll();S.active=i;S.sel=null;refreshAll(true)}
 function closeDoc(i){const d=S.docs[i];const go=()=>{for(const sid in d.sources){if(!S.docs.some(o=>o!==d&&o.sources[sid])){try{d.sources[sid].pdf.destroy()}catch(e){}}}S.docs.splice(i,1);if(S.active>=S.docs.length)S.active=S.docs.length-1;else if(i<S.active)S.active--;S.sel=null;refreshAll(true)};
- if(d.dirty)modal({title:'關閉「'+d.name+'」？',html:'<p class="muted" style="margin:0">這份文件有尚未匯出的標註，關閉後會遺失。</p>',ok:'不儲存並關閉',okClass:'danger',extra:{label:'儲存並關閉',fn:async()=>{if(i!==S.active)switchDoc(i);const dd=cur();await saveDoc(dd,false);if(!dd.dirty){const k=S.docs.indexOf(dd);if(k>=0)closeDoc(k)}}},onOk:go});else go()}
+ if(d.dirty)modal({title:'關閉「'+d.name+'」？',html:'<p class="muted" style="margin:0">這份文件有尚未儲存的標註，關閉後會遺失。</p>'+(d.isProj?'':'<p class="muted" style="margin:8px 0 0;font-size:12px">想之後繼續修改註解：按左側「儲存專案檔」（Ctrl+Alt+S）存成 .capypdf。</p>'),ok:'不儲存並關閉',okClass:'danger',extra:{label:'儲存並關閉',fn:async()=>{if(i!==S.active)switchDoc(i);const dd=cur();await saveDoc(dd,false);if(!dd.dirty){const k=S.docs.indexOf(dd);if(k>=0)closeDoc(k)}}},onOk:go});else go()}
 function markDirty(){const d=cur();if(!d)return;if(!d.dirty){d.dirty=true;renderTabs()}}
 
 /* ---------- undo ---------- */
@@ -2326,11 +2350,11 @@ function placeFav(){placeFavBar(0);placeFavBar(1);layoutStage()}
   const up=()=>{g.removeEventListener('pointermove',mv);g.removeEventListener('pointerup',up);if(moved&&!fbG(b,'dock')&&el.offsetLeft<=16+(b?dockOff(1):0)){fbS(b,'dock',true);renderFav()}saveCfg()};g.addEventListener('pointermove',mv);g.addEventListener('pointerup',up)})});
 /* ---------- rail / tabs / status ---------- */
 function renderRail(){const r=$('#rail');r.innerHTML=`<div class="logo" title="Capy PDF V${APP_VER}">${LOGO}</div>
- <button class="rbtn" data-r="open" title="開啟 PDF (Ctrl+O)">${ic('open')}</button><button class="rbtn" data-r="save" title="儲存（覆蓋原檔前會提醒）(Ctrl+S)">${ic('floppy')}</button><button class="rbtn" data-r="saveas" title="另存新檔 (Ctrl+Shift+S)">${ic('saveas')}</button><button class="rbtn" data-r="export" title="匯出 PDF 或 Word (Ctrl+E)">${ic('export')}</button><button class="rbtn" data-r="print" title="列印 (Ctrl+P)">${ic('print')}</button><button class="rbtn" data-r="new" title="新增空白文件">${ic('new')}</button><button class="rbtn" data-r="merge" title="合併多個 PDF">${ic('merge')}</button><button class="rbtn" data-r="split" title="分割／擷取頁面">${ic('split')}</button><div class="rsep"></div>
+ <button class="rbtn" data-r="open" title="開啟 PDF (Ctrl+O)">${ic('open')}</button><button class="rbtn" data-r="save" title="儲存（覆蓋原檔前會提醒）(Ctrl+S)">${ic('floppy')}</button><button class="rbtn" data-r="saveas" title="另存新檔 PDF (Ctrl+Shift+S)">${ic('saveas')}</button><button class="rbtn" data-r="saveproj" title="儲存為可編輯專案檔 .capypdf（下次開啟可繼續修改所有註解、圖層）(Ctrl+Alt+S)">${ic('layers')}</button><button class="rbtn" data-r="export" title="匯出 PDF 或 Word (Ctrl+E)">${ic('export')}</button><button class="rbtn" data-r="print" title="列印 (Ctrl+P)">${ic('print')}</button><button class="rbtn" data-r="new" title="新增空白文件">${ic('new')}</button><button class="rbtn" data-r="merge" title="合併多個 PDF">${ic('merge')}</button><button class="rbtn" data-r="split" title="分割／擷取頁面">${ic('split')}</button><div class="rsep"></div>
  ${[['thumbs','頁面縮圖與整理'],['annots','註解清單'],['layers','圖層'],['bookmarks','書籤'],['search','搜尋文字 (Ctrl+F)']].map(([t,n])=>`<button class="rbtn ptab" data-tab="${t}" title="${n}">${ic(t==='bookmarks'?'bookmark':t)}</button>`).join('')}<button class="rbtn" data-r="ocr" title="OCR 文字辨識（掃描檔轉可選取文字並自動轉正）">${ic('ocr')}</button>
  <div style="flex:1"></div><button class="rbtn" data-r="theme" title="切換深色／淺色">${ic('theme')}</button><button class="rbtn" data-r="help" title="快捷鍵">${ic('help')}</button>`}
 $('#rail').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const r=b.dataset.r;
- if(r==='open')openDialog();else if(r==='print')printDialog();else if(r==='export')exportDialog();else if(r==='save')saveDoc(cur(),false);else if(r==='saveas')saveDoc(cur(),true);else if(r==='new')newDocDialog();else if(r==='ocr')ocrDialog();else if(r==='merge')$('#fMerge').click();else if(r==='split'){if(!cur())return toast('請先開啟文件');splitDialog(selIdx(cur()))}else if(r==='help')helpDialog();
+ if(r==='open')openDialog();else if(r==='print')printDialog();else if(r==='export')exportDialog();else if(r==='save')saveDoc(cur(),false);else if(r==='saveas')saveDoc(cur(),true);else if(r==='saveproj'){const d=cur();if(d)saveProject(d,!d.isProj)}else if(r==='new')newDocDialog();else if(r==='ocr')ocrDialog();else if(r==='merge')$('#fMerge').click();else if(r==='split'){if(!cur())return toast('請先開啟文件');splitDialog(selIdx(cur()))}else if(r==='help')helpDialog();
  else if(r==='theme'){S.theme=S.theme==='dark'?'light':'dark';document.body.classList.toggle('light',S.theme==='light');saveCfg()}
  else if(b.dataset.tab){if(!cur())return;if(S.panelOpen&&S.panelTab===b.dataset.tab)S.panelOpen=false;else{S.panelOpen=true;S.panelTab=b.dataset.tab}saveCfg();renderPanel();onScroll()}});
 $('#pClose').innerHTML=ic('close');$('#pClose').onclick=()=>{S.panelOpen=false;saveCfg();renderPanel()};
@@ -2557,7 +2581,7 @@ async function insertImage(file,page,pt){const doc=cur();if(!doc)return;let src;
  if(!pt)pt={x:pg.w/2,y:pg.h/2};
  pushUndo();const a={id:nid(),type:'image',layer:doc.activeLayer,x:pt.x-w/2,y:pt.y-h/2,w,h,src,opacity:1};if(upRot(pg))a.rot=upRot(pg);pg.annots.push(a);setTool('select',true);setSel(page,[a.id]);changed(page)}
 $('#fImg').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const p=S.pendingImg||{};S.pendingImg=null;insertImage(f,p.page,p.pt)});
-$('#fOpen').addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';for(const f of fs)await openPdfFile(f)});
+$('#fOpen').addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';for(const f of fs)await openAnyFile(f)});
 document.addEventListener('paste',e=>{if(e.target.closest&&e.target.closest('input,textarea'))return;if(!cur())return;const items=[...(e.clipboardData?.items||[])];const imgItem=items.find(it=>it.type.startsWith('image/'));
  if(imgItem){e.preventDefault();insertImage(imgItem.getAsFile(),S.curPage,null);return}if(S.clip){e.preventDefault();pasteClip()}});
 let dragDepth=0;
@@ -2565,7 +2589,7 @@ window.addEventListener('dragenter',e=>{if(e.dataTransfer?.types?.includes('File
 window.addEventListener('dragleave',()=>{dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)document.body.classList.remove('dragging')});
 window.addEventListener('dragover',e=>e.preventDefault());
 window.addEventListener('drop',async e=>{e.preventDefault();if(S.dragKeys){S.dragKeys=null;return}dragDepth=0;document.body.classList.remove('dragging');const fs=[...(e.dataTransfer?.files||[])];
- for(const f of fs){if(f.type==='application/pdf'||/\.pdf$/i.test(f.name))await openPdfFile(f);else if(f.type.startsWith('image/')&&cur()){const pel=e.target.closest&&e.target.closest('.page');if(pel){const i=+pel.dataset.i;insertImage(f,i,toPt(i,e))}else insertImage(f,S.curPage,null)}}});
+ for(const f of fs){if(isProjFile(f))await openProjectFile(f);else if(f.type==='application/pdf'||/\.pdf$/i.test(f.name))await openPdfFile(f);else if(f.type.startsWith('image/')&&cur()){const pel=e.target.closest&&e.target.closest('.page');if(pel){const i=+pel.dataset.i;insertImage(f,i,toPt(i,e))}else insertImage(f,S.curPage,null)}}});
 
 /* ---------- export ---------- */
 let dlApi=null;(async()=>{try{if(window.claude&&typeof window.claude.use==='function')dlApi=await window.claude.use('downloads')}catch(e){dlApi=null}})();
@@ -2689,7 +2713,7 @@ async function buildPdf(doc,opt){opt=opt||{};if(!doc){toast('沒有可儲存的�
  catch(e){console.error(e);toast('產生 PDF 失敗：'+(e&&e.message||e),5000)}}
 const HOST=window.inkdeskHost||null;
 function fileLabel(doc){return doc.filePath?doc.filePath.split(/[\\/]/).pop():doc.fileHandle?doc.fileHandle.name:''}
-async function saveDoc(doc,asNew){if(!doc){toast('沒有可儲存的文件');return}commitText();cancelLive();
+async function saveDoc(doc,asNew){if(!doc){toast('沒有可儲存的文件');return}commitText();cancelLive();if(doc.isProj&&!asNew)return saveProject(doc,false);
  if(!asNew&&(doc.filePath||doc.fileHandle)){const name=fileLabel(doc);
   const r=await ask('覆蓋原始 PDF？',`<p style="margin:0 0 6px">將把目前的標註合併寫入，並<b>覆蓋</b>「${esc(name)}」。</p><p class="muted" style="margin:0;font-size:12px">覆蓋後無法還原成原本的檔案；想保留原檔請改用「另存新檔」。</p>`,'覆蓋儲存','另存新檔','danger');
   if(r==='alt')return saveDoc(doc,true);if(r!==true)return;
@@ -2699,8 +2723,8 @@ async function saveDoc(doc,asNew){if(!doc){toast('沒有可儲存的文件');ret
  if(HOST&&HOST.saveAs){try{const pth=await HOST.saveAs(def,bytes);if(pth){doc.filePath=pth;doc.fileHandle=null;doc.name=pth.split(/[\\/]/).pop().replace(/\.pdf$/i,'');doc.dirty=false;renderTabs();toast('已另存為 '+pth)}}catch(e){toast('儲存失敗：'+(e&&e.message||e),5000)}return}
  if(window.showSaveFilePicker){try{const h=await window.showSaveFilePicker({suggestedName:def,types:[{description:'PDF 文件',accept:{'application/pdf':['.pdf']}}]});const w=await h.createWritable();await w.write(bytes);await w.close();doc.fileHandle=h;doc.filePath=null;doc.name=h.name.replace(/\.pdf$/i,'');doc.dirty=false;renderTabs();toast('已另存為 '+h.name);return}catch(e){if(e&&e.name==='AbortError')return}}
  const ok=await saveBlob(def,new Blob([bytes],{type:'application/pdf'}));if(ok){doc.dirty=false;renderTabs()}}
-async function openDialog(){if(HOST&&HOST.openPdf){try{const fs=await HOST.openPdf();for(const f of fs||[])await openPdfFile(new File([f.data],f.name,{type:'application/pdf'}),{path:f.path});return}catch(e){}}
- if(window.showOpenFilePicker){try{const hs=await window.showOpenFilePicker({multiple:true,types:[{description:'PDF 文件',accept:{'application/pdf':['.pdf']}}]});for(const h of hs)await openPdfFile(await h.getFile(),{handle:h});return}catch(e){if(e&&e.name==='AbortError')return}}
+async function openDialog(){if(HOST&&HOST.openPdf){try{const fs=await HOST.openPdf();for(const f of fs||[])await openAnyFile(new File([f.data],f.name),{path:f.path});return}catch(e){}}
+ if(window.showOpenFilePicker){try{const hs=await window.showOpenFilePicker({multiple:true,types:[{description:'PDF 文件與 Capy 專案檔',accept:{'application/pdf':['.pdf'],'application/octet-stream':['.capypdf']}}]});for(const h of hs)await openAnyFile(await h.getFile(),{handle:h});return}catch(e){if(e&&e.name==='AbortError')return}}
  $('#fOpen').click()}
 
 /* ---------- keyboard ---------- */
@@ -2708,6 +2732,7 @@ document.addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('i
  const k=e.key,ctrl=e.ctrlKey||e.metaKey,lk=k.toLowerCase();
  if(ctrl&&lk==='o'){e.preventDefault();openDialog();return}
  const doc=cur();if(!doc)return;
+ if(ctrl&&lk==='s'&&e.altKey){e.preventDefault();saveProject(doc,!doc.isProj);return}
  if(ctrl&&lk==='s'){e.preventDefault();saveDoc(doc,e.shiftKey);return}
  if(ctrl&&lk==='p'){e.preventDefault();printDialog();return}
  if(ctrl&&(e.code==='BracketRight'||e.code==='BracketLeft')&&S.sel){e.preventDefault();zOrder(e.code==='BracketRight'?(e.shiftKey?'front':'fwd'):(e.shiftKey?'back':'bwd'));return}
@@ -2818,7 +2843,7 @@ window.addEventListener('blur',()=>{S.shiftDown=false;spaceDown=false;viewer.cla
 window.addEventListener('pagehide',()=>saveCfg());
 if(HOST&&HOST.onMenuCmd)HOST.onMenuCmd(c=>{const ae=document.activeElement,inInput=!!ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA'||ae.tagName==='SELECT'||ae.isContentEditable);const d=cur();
  if(c==='open')return openDialog();if(c==='help')return helpDialog();if(!d)return;
- if(c==='save')return saveDoc(d,false);if(c==='saveas')return saveDoc(d,true);if(c==='export')return exportDialog();if(c==='print')return printDialog();if(c==='find'){const t=$('#tsIn');if(t){t.focus();t.select()}return}if(c==='replace')return openTR();
+ if(c==='save')return saveDoc(d,false);if(c==='saveas')return saveDoc(d,true);if(c==='export')return exportDialog();if(c==='saveproj'){const d=cur();if(d)saveProject(d,!d.isProj);return}if(c==='saveprojas'){const d=cur();if(d)saveProject(d,true);return}if(c==='print')return printDialog();if(c==='find'){const t=$('#tsIn');if(t){t.focus();t.select()}return}if(c==='replace')return openTR();
  if(c==='zoomin')return zoomBy(1.2);if(c==='zoomout')return zoomBy(1/1.2);if(c==='zoom100')return setZoom(1);
  if(inInput||$('.ov'))return;
  if(c==='undo')return undo();if(c==='redo')return redo();if(c==='copy'){if(S.tsel2)return applyTextMark('copy');return copySel()}if(c==='cut'){if(S.sel){copySel();deleteSel()}return}if(c==='paste'){if(S.clip)pasteClip();return}
@@ -2840,7 +2865,7 @@ function refreshAll(restoreScroll){const doc=cur();viewer.dataset.tool=S.tool;
  buildViewer();if(doc&&restoreScroll)viewer.scrollTop=doc.scroll||0;renderTabs();renderToolbar();renderPanel();renderFav();renderStatus();onScroll()}
 document.body.classList.toggle('light',S.theme==='light');
 {const af=CFG.activeFav&&favOf(CFG.activeFav);if(af&&af.t===S.tool)S.activeFav=af.id}panes.forEach(p=>p.el.dataset.tool=S.tool);renderRail();refreshAll();setTimeout(loadUFonts,50);{const ps=P('stamp');if(ps.sid&&!stampSpec(ps.sid)&&!ps.sid.startsWith('u:'))ps.sid=defSid()}
-try{if(window.inkdeskHost&&window.inkdeskHost.onOpenFile)window.inkdeskHost.onOpenFile((name,data,path)=>openPdfFile(new File([data],name,{type:'application/pdf'}),{path}))}catch(e){}
+try{if(window.inkdeskHost&&window.inkdeskHost.onOpenFile)window.inkdeskHost.onOpenFile((name,data,path)=>openAnyFile(new File([data],name),{path}))}catch(e){}
 try{if('launchQueue' in window)window.launchQueue.setConsumer(async lp=>{for(const h of(lp.files||[])){try{const f=await h.getFile();if(isPdfFile(f))await openPdfFile(f,{handle:h})}catch(e){}}})}catch(e){}
 
 </script>

@@ -40,14 +40,14 @@ function macMenu() {
   const sep = { type: 'separator' };
   return Menu.buildFromTemplate([
     { label: 'Capy PDF', submenu: [{ role: 'about', label: '關於 Capy PDF' }, sep, { role: 'hide', label: '隱藏 Capy PDF' }, { role: 'hideOthers', label: '隱藏其他' }, { role: 'unhide', label: '顯示全部' }, sep, { role: 'quit', label: '結束 Capy PDF' }] },
-    { label: '檔案', submenu: [{ label: '開啟…', accelerator: 'CmdOrCtrl+O', click: send('open') }, { label: '儲存', accelerator: 'CmdOrCtrl+S', click: send('save') }, { label: '另存新檔…', accelerator: 'Shift+CmdOrCtrl+S', click: send('saveas') }, { label: '匯出 PDF／Word…', accelerator: 'CmdOrCtrl+E', click: send('export') }, { label: '列印…', accelerator: 'CmdOrCtrl+P', click: send('print') }, sep, { role: 'close', label: '關閉視窗' }] },
+    { label: '檔案', submenu: [{ label: '開啟…', accelerator: 'CmdOrCtrl+O', click: send('open') }, { label: '儲存', accelerator: 'CmdOrCtrl+S', click: send('save') }, { label: '另存新檔…', accelerator: 'Shift+CmdOrCtrl+S', click: send('saveas') }, { label: '儲存專案檔（可繼續編輯）', accelerator: 'CmdOrCtrl+Alt+S', click: send('saveproj') }, { label: '專案另存新檔…', click: send('saveprojas') }, { label: '匯出 PDF／Word…', accelerator: 'CmdOrCtrl+E', click: send('export') }, { label: '列印…', accelerator: 'CmdOrCtrl+P', click: send('print') }, sep, { role: 'close', label: '關閉視窗' }] },
     { label: '編輯', submenu: [{ label: '復原', accelerator: 'CmdOrCtrl+Z', click: both('undo', 'undo') }, { label: '重做', accelerator: 'Shift+CmdOrCtrl+Z', click: both('redo', 'redo') }, sep, { label: '剪下', accelerator: 'CmdOrCtrl+X', click: both('cut', 'cut') }, { label: '拷貝', accelerator: 'CmdOrCtrl+C', click: both('copy', 'copy') }, { label: '貼上', accelerator: 'CmdOrCtrl+V', click: both('paste', 'paste') }, { label: '全選', accelerator: 'CmdOrCtrl+A', click: both('selectAll', 'selectall') }, sep, { label: '尋找', accelerator: 'CmdOrCtrl+F', click: send('find') }, { label: '尋找並取代', accelerator: 'Alt+CmdOrCtrl+F', click: send('replace') }] },
     { label: '顯示方式', submenu: [{ label: '放大', accelerator: 'CmdOrCtrl+=', click: send('zoomin') }, { label: '縮小', accelerator: 'CmdOrCtrl+-', click: send('zoomout') }, { label: '實際大小', accelerator: 'CmdOrCtrl+0', click: send('zoom100') }, sep, { role: 'togglefullscreen', label: '進入／結束全螢幕' }] },
     { role: 'windowMenu', label: '視窗' },
     { role: 'help', label: '說明', submenu: [{ label: '快捷鍵一覽', click: send('help') }] }
   ]);
 }
-const pdfArgs = argv => argv.slice(1).filter(a => /\.pdf$/i.test(a) && fs.existsSync(a));
+const pdfArgs = argv => argv.slice(1).filter(a => /\.(pdf|capypdf)$/i.test(a) && fs.existsSync(a));
 
 function sendFiles(files) {
   for (const f of files) {
@@ -69,7 +69,7 @@ if (!app.requestSingleInstanceLock()) {
 
   // 開啟／儲存／另存新檔（給網頁端呼叫）
   ipcMain.handle('open-pdf', async () => {
-    const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'PDF 文件', extensions: ['pdf'] }] });
+    const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'PDF 文件與 Capy 專案檔', extensions: ['pdf', 'capypdf'] }, { name: 'PDF 文件', extensions: ['pdf'] }, { name: 'Capy PDF 專案檔（可繼續編輯）', extensions: ['capypdf'] }] });
     if (r.canceled) return [];
     return r.filePaths.map(p => ({ name: path.basename(p), data: fs.readFileSync(p), path: p }));
   });
@@ -77,7 +77,7 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('save-pdf', async (_e, p, data) => { fs.writeFileSync(p, Buffer.from(data)); return true; });
   ipcMain.handle('save-as', async (_e, name, data) => {
     const ext = String(name).split('.').pop().toLowerCase();
-    const F = ext === 'docx' ? { name: 'Word 文件', extensions: ['docx'] } : { name: 'PDF 文件', extensions: ['pdf'] };
+    const F = ext === 'docx' ? { name: 'Word 文件', extensions: ['docx'] } : ext === 'capypdf' ? { name: 'Capy PDF 專案檔（可繼續編輯）', extensions: ['capypdf'] } : { name: 'PDF 文件', extensions: ['pdf'] };
     const r = await dialog.showSaveDialog(win, { defaultPath: name, filters: [F] });
     if (r.canceled || !r.filePath) return null;
     fs.writeFileSync(r.filePath, Buffer.from(data));
@@ -92,7 +92,7 @@ if (!app.requestSingleInstanceLock()) {
     if (b) { const vis = screen.getAllDisplays().some(d => { const a = d.workArea; return b.x < a.x + a.width - 80 && b.x + b.width > a.x + 80 && b.y < a.y + a.height - 60 && b.y + b.height > a.y + 20; }); if (!vis) b = null; }
     win = new BrowserWindow({
       width: b ? b.width : 1400, height: b ? b.height : 900, x: b ? b.x : undefined, y: b ? b.y : undefined, minWidth: 900, minHeight: 600,
-      backgroundColor: '#18181b', title: 'Capy PDF V9.1' + (PORTABLE_DIR ? ' 攜帶版' : ''),
+      backgroundColor: '#18181b', title: 'Capy PDF V9.2' + (PORTABLE_DIR ? ' 攜帶版' : ''),
       icon: path.join(__dirname, 'build', 'icon.png'),
       autoHideMenuBar: true, show: false,
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true }
@@ -110,7 +110,7 @@ if (!app.requestSingleInstanceLock()) {
       win.webContents.send('close-request');
       clearTimeout(ackT);
       ackT = setTimeout(() => {   // 畫面沒有回應時的備援
-        const c = dialog.showMessageBoxSync(win, { type: 'warning', buttons: ['關閉', '取消'], defaultId: 1, cancelId: 1, title: 'Capy PDF V9.1' + (PORTABLE_DIR ? ' 攜帶版' : ''), message: '程式沒有回應，確定要關閉嗎？未儲存的變更會遺失。' });
+        const c = dialog.showMessageBoxSync(win, { type: 'warning', buttons: ['關閉', '取消'], defaultId: 1, cancelId: 1, title: 'Capy PDF V9.2' + (PORTABLE_DIR ? ' 攜帶版' : ''), message: '程式沒有回應，確定要關閉嗎？未儲存的變更會遺失。' });
         if (c === 0) { allowClose = true; win.close(); }
       }, 2500);
     });
@@ -130,7 +130,7 @@ if (!app.requestSingleInstanceLock()) {
       if (allowClose) { e.preventDefault(); return; }
       const c = dialog.showMessageBoxSync(win, {
         type: 'warning', buttons: ['不儲存並關閉', '取消'], defaultId: 1, cancelId: 1,
-        title: 'Capy PDF V9.1' + (PORTABLE_DIR ? ' 攜帶版' : ''), message: '有文件的標註還沒匯出成 PDF，確定要關閉嗎？'
+        title: 'Capy PDF V9.2' + (PORTABLE_DIR ? ' 攜帶版' : ''), message: '有文件的標註還沒匯出成 PDF，確定要關閉嗎？'
       });
       if (c === 0) e.preventDefault();
     });
