@@ -77,6 +77,38 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.on('set-theme', (_e, dark) => { try { if (win && process.platform !== 'darwin' && win.setTitleBarOverlay) win.setTitleBarOverlay(dark ? { color: '#1c1c20', symbolColor: '#d4d4d8' } : { color: '#f8f8fa', symbolColor: '#3f3f46' }); } catch (e) { } });
   ipcMain.handle('read-font', async (_e, n) => { if (!/^seal\d+\.woff$/.test(String(n))) return null; try { return fs.readFileSync(path.join(__dirname, 'app', 'fonts', n)); } catch (e) { return null; } });
   // 用作業系統內建解碼器把 HEIC／特殊 TIFF 轉成 PNG（Windows：WIC；macOS：sips）
+  // 網路圖片搜尋：用隱藏的 Chromium 視窗開啟 Bing 圖片搜尋並讀取結果（真實瀏覽器，不會被當成機器人擋下）
+  const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
+  const scrapeIn = async (url, js, ms) => {
+    const w = new BrowserWindow({ show: false, width: 1366, height: 1000, webPreferences: { images: false, backgroundThrottling: false, sandbox: true } });
+    const kill = setTimeout(() => { try { w.destroy(); } catch (e) {} }, ms || 25000);
+    try { await w.loadURL(url, { userAgent: UA }); return await w.webContents.executeJavaScript(js, true); }
+    finally { clearTimeout(kill); try { w.destroy(); } catch (e) {} }
+  };
+  ipcMain.handle('img-search', async (_e, q, page) => {
+    const first = 1 + (Math.max(0, page | 0) * 60);
+    const bingJS = `new Promise(res=>{let n=0;const get=()=>[...document.querySelectorAll('a.iusc')].map(x=>{try{const m=JSON.parse(x.getAttribute('m')||'{}');return{full:m.murl,thumb:m.turl,title:m.t||'',page:m.purl||'',w:+(m.w||0),h:+(m.h||0)}}catch(e){return null}}).filter(x=>x&&x.full);let last=-1,st=0;const go=()=>{const r=get();if(r.length===last&&r.length>0)st++;else st=0;last=r.length;if(r.length>=80||st>=3||n++>30){res(r);return}window.scrollBy(0,2500);setTimeout(go,300)};setTimeout(go,400)})`;
+    try {
+      const r = await scrapeIn('https://www.bing.com/images/search?q=' + encodeURIComponent(q) + '&first=' + first + '&form=HDRSC2&setlang=zh-hant', bingJS);
+      if (r && r.length) return { src: 'Bing', items: r };
+    } catch (e) {}
+    const ddgJS = `new Promise(res=>{let n=0;const go=()=>{const t=[...document.querySelectorAll('img[src*="external-content.duckduckgo.com/iu/"]')];if(t.length>=60||n++>30){res(t.map(im=>{const u=new URL(im.src,location.href).searchParams.get('u');return u?{full:u,thumb:im.src,title:im.alt||'',page:''}:null}).filter(Boolean));return}window.scrollBy(0,2500);setTimeout(go,300)};setTimeout(go,800)})`;
+    try {
+      const r = await scrapeIn('https://duckduckgo.com/?q=' + encodeURIComponent(q) + '&iax=images&ia=images', ddgJS);
+      if (r && r.length) return { src: 'DuckDuckGo', items: r };
+    } catch (e) {}
+    return { src: '', items: [] };
+  });
+  ipcMain.handle('fetch-url', async (_e, u) => {
+    const { net } = require('electron');
+    if (!/^https?:\/\//i.test(String(u))) throw new Error('網址格式不正確');
+    let ref = ''; try { ref = new URL(u).origin + '/'; } catch (e) {}
+    const r = await net.fetch(u, { headers: { 'User-Agent': UA, 'Referer': ref, 'Accept': 'image/avif,image/webp,image/png,image/*,*/*;q=0.8' } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > 40 * 1024 * 1024) throw new Error('檔案太大');
+    return { type: r.headers.get('content-type') || '', data: buf };
+  });
   ipcMain.handle('convert-image', async (_e, data, ext) => {
     const os = require('os'), { execFile } = require('child_process');
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'capy-'));

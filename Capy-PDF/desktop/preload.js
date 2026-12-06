@@ -15,5 +15,7 @@ contextBridge.exposeInMainWorld('inkdeskHost', {
   frameless: true,
   setTheme: dark => ipcRenderer.send('set-theme', !!dark),
   convertImage: (data, ext) => ipcRenderer.invoke('convert-image', data, ext),
+  imageSearch: (q, page) => ipcRenderer.invoke('img-search', q, page),
+  fetchURL: u => ipcRenderer.invoke('fetch-url', u),
   getPath: f => { try { return webUtils.getPathForFile(f); } catch (e) { return null; } }
 });
