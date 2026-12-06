@@ -17,5 +17,7 @@ contextBridge.exposeInMainWorld('inkdeskHost', {
   convertImage: (data, ext) => ipcRenderer.invoke('convert-image', data, ext),
   imageSearch: (q, page) => ipcRenderer.invoke('img-search', q, page),
   fetchURL: u => ipcRenderer.invoke('fetch-url', u),
+  capSources: () => ipcRenderer.invoke('cap-sources'),
+  screenCap: o => ipcRenderer.invoke('screen-cap', o),
   getPath: f => { try { return webUtils.getPathForFile(f); } catch (e) { return null; } }
 });

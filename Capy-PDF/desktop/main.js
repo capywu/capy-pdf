@@ -126,6 +126,72 @@ if (!app.requestSingleInstanceLock()) {
       return fs.readdirSync(tmp).filter(f => /^out\d+\.png$/.test(f)).sort((a, b) => parseInt(a.slice(3)) - parseInt(b.slice(3))).map(f => fs.readFileSync(path.join(tmp, f)));
     } catch (e) { return []; } finally { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { } }
   });
+  // ===== 螢幕截圖：範圍／視窗／全螢幕＋倒數 =====
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  ipcMain.handle('cap-sources', async () => {
+    const { desktopCapturer } = require('electron');
+    const ss = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 360, height: 220 } });
+    let me = ''; try { me = win.getMediaSourceId(); } catch (e) { }
+    return ss.filter(x => x.id !== me && x.name).map(x => ({ id: x.id, name: x.name, type: x.id.startsWith('screen') ? 'screen' : 'window', thumb: x.thumbnail.toDataURL() }));
+  });
+  function capCountdown(n, disp) {
+    return new Promise(res => {
+      const S = 150, b = disp.workArea;
+      const cw = new BrowserWindow({ width: S, height: S, x: Math.round(b.x + (b.width - S) / 2), y: Math.round(b.y + (b.height - S) / 2), frame: false, transparent: true, alwaysOnTop: true, skipTaskbar: true, focusable: false, resizable: false, movable: false, hasShadow: false, show: false, webPreferences: { sandbox: true } });
+      cw.setAlwaysOnTop(true, 'screen-saver'); cw.setIgnoreMouseEvents(true);
+      const html = `<html><body style="margin:0;background:transparent;overflow:hidden"><div id=n style="width:140px;height:140px;margin:5px;border-radius:50%;background:rgba(20,20,24,.85);color:#fff;font:700 72px/140px Arial,sans-serif;text-align:center">${n}</div><script>let k=${n};setInterval(()=>{k--;if(k>0)document.getElementById('n').textContent=k},1000)</script></body></html>`;
+      cw.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+      cw.once('ready-to-show', () => cw.showInactive());
+      setTimeout(() => { try { cw.destroy(); } catch (e) { } setTimeout(res, 180); }, n * 1000);
+    });
+  }
+  function capRegion(img, disp) {
+    return new Promise(res => {
+      const os = require('os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capy-cap-'));
+      fs.writeFileSync(path.join(dir, 'cap.png'), img.toPNG());
+      fs.writeFileSync(path.join(dir, 'pick.html'), `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;cursor:crosshair;user-select:none;background:#000}img{position:fixed;inset:0;width:100vw;height:100vh}#dim{position:fixed;inset:0;background:rgba(0,0,0,.35)}#sel{position:fixed;display:none;border:2px solid #2ea8ff;box-shadow:0 0 0 9999px rgba(0,0,0,.35);background:transparent}#dim.on{display:none}#hint{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:rgba(20,20,24,.88);color:#fff;font:13px "Microsoft JhengHei",Arial,sans-serif;padding:7px 16px;border-radius:8px}#sz{position:fixed;display:none;background:rgba(20,20,24,.88);color:#fff;font:12px Arial;padding:2px 6px;border-radius:4px}</style></head><body><img src="cap.png" draggable="false"><div id="dim"></div><div id="sel"></div><div id="sz"></div><div id="hint">拖曳框選要擷取的範圍　·　Esc 或右鍵取消</div><script>
+let s=null;const sel=document.getElementById('sel'),dim=document.getElementById('dim'),sz=document.getElementById('sz');
+addEventListener('keydown',e=>{if(e.key==='Escape')document.title='SEL:cancel'});addEventListener('contextmenu',e=>{e.preventDefault();document.title='SEL:cancel'});
+addEventListener('mousedown',e=>{if(e.button!==0)return;s={x:e.clientX,y:e.clientY}});
+addEventListener('mousemove',e=>{if(!s)return;const x=Math.min(s.x,e.clientX),y=Math.min(s.y,e.clientY),w=Math.abs(e.clientX-s.x),h=Math.abs(e.clientY-s.y);dim.classList.add('on');Object.assign(sel.style,{display:'block',left:x+'px',top:y+'px',width:w+'px',height:h+'px'});Object.assign(sz.style,{display:'block',left:x+'px',top:Math.max(0,y-22)+'px'});sz.textContent=Math.round(w*devicePixelRatio)+' × '+Math.round(h*devicePixelRatio)});
+addEventListener('mouseup',e=>{if(!s)return;const x=Math.min(s.x,e.clientX),y=Math.min(s.y,e.clientY),w=Math.abs(e.clientX-s.x),h=Math.abs(e.clientY-s.y);s=null;if(w<4||h<4){sel.style.display='none';sz.style.display='none';dim.classList.remove('on');return}document.title='SEL:'+[x/innerWidth,y/innerHeight,w/innerWidth,h/innerHeight].join(',')});
+</script></body></html>`);
+      const b = disp.bounds;
+      const pw = new BrowserWindow({ x: b.x, y: b.y, width: b.width, height: b.height, frame: false, alwaysOnTop: true, skipTaskbar: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, enableLargerThanScreen: true, hasShadow: false, show: false, backgroundColor: '#000000', webPreferences: { sandbox: true } });
+      pw.setAlwaysOnTop(true, 'screen-saver');
+      if (isMac) { try { pw.setSimpleFullScreen(true); } catch (e) { } }
+      let done = false;
+      const fin = r => { if (done) return; done = true; try { pw.destroy(); } catch (e) { } try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { } res(r); };
+      pw.on('page-title-updated', (e, t) => { e.preventDefault(); if (!t.startsWith('SEL:')) return; if (t === 'SEL:cancel') return fin(null); const [fx, fy, fw, fh] = t.slice(4).split(',').map(Number), sz = img.getSize(); fin({ x: Math.round(fx * sz.width), y: Math.round(fy * sz.height), width: Math.max(1, Math.round(fw * sz.width)), height: Math.max(1, Math.round(fh * sz.height)) }); });
+      pw.on('closed', () => fin(null));
+      pw.loadFile(path.join(dir, 'pick.html'));
+      pw.once('ready-to-show', () => { pw.setBounds(b); pw.show(); pw.focus(); });
+    });
+  }
+  ipcMain.handle('screen-cap', async (_e, o) => {
+    const { desktopCapturer, screen } = require('electron');
+    o = o || {}; const delay = Math.max(0, Math.min(10, +o.delay || 0));
+    const wasMax = win.isMaximized(), wasFull = win.isFullScreen();
+    win.hide(); await sleep(350);
+    let disp = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    if (delay > 0) { await capCountdown(delay, disp); disp = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()); }
+    let img = null;
+    try {
+      const all = screen.getAllDisplays(); let mw = 0, mh = 0; for (const d of all) { mw = Math.max(mw, Math.round(d.size.width * d.scaleFactor)); mh = Math.max(mh, Math.round(d.size.height * d.scaleFactor)); }
+      if (o.mode === 'window') {
+        const ss = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: mw, height: mh } });
+        const s = ss.find(x => x.id === o.id) || ss.find(x => o.id && x.id.split(':')[1] === String(o.id).split(':')[1]); img = s && s.thumbnail;
+      } else {
+        const sz = { width: Math.round(disp.size.width * disp.scaleFactor), height: Math.round(disp.size.height * disp.scaleFactor) };
+        const ss = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: sz });
+        const s = ss.find(x => String(x.display_id) === String(disp.id)) || ss[0]; img = s && s.thumbnail;
+        if (o.mode === 'region' && img && !img.isEmpty()) { const r = await capRegion(img, disp); img = r ? img.crop(r) : null; }
+      }
+    } finally {
+      win.show(); if (wasFull) win.setFullScreen(true); else if (wasMax) win.maximize(); win.focus();
+    }
+    return img && !img.isEmpty() ? img.toPNG() : null;
+  });
   ipcMain.handle('save-pdf', async (_e, p, data) => { fs.writeFileSync(p, Buffer.from(data)); return true; });
   ipcMain.handle('save-as', async (_e, name, data) => {
     const ext = String(name).split('.').pop().toLowerCase();
