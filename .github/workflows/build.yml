@@ -10,7 +10,7 @@ on:
         required: true
         default: 'both'
         type: choice
-        options: [both, mac, windows]
+        options: [both, mac, windows, android, all]
       mac_runner:
         description: 'Mac 打包主機（Apple 晶片主機常排隊時請選 intel）'
         required: true
@@ -26,7 +26,7 @@ defaults:
 
 jobs:
   mac:
-    if: github.event_name == 'push' || inputs.target != 'windows'
+    if: github.event_name == 'push' || inputs.target == 'both' || inputs.target == 'mac' || inputs.target == 'all'
     # 產出 Apple 晶片（M1～M4）專用版；用 Intel 或 Apple 晶片主機打包結果相同
     runs-on: ${{ inputs.mac_runner == 'arm' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 45
@@ -71,7 +71,7 @@ jobs:
           retention-days: 30
 
   windows:
-    if: github.event_name == 'push' || inputs.target != 'mac'
+    if: github.event_name == 'push' || inputs.target == 'both' || inputs.target == 'windows' || inputs.target == 'all'
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -100,3 +100,55 @@ jobs:
           name: Capy-PDF-Windows
           path: ${{ env.APPDIR }}/dist/*.exe
           retention-days: 30
+
+  android:
+    if: github.event_name == 'push' || inputs.target == 'android' || inputs.target == 'all'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - name: 建立 Android 專案（Capacitor）
+        run: |
+          APPDIR=$(dirname "$(find . -maxdepth 4 -name package.json -not -path '*/node_modules/*' -exec grep -l '"capy-pdf"' {} + | head -1)")
+          VER=$(node -p "require('./$APPDIR/package.json').version")
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          W="$RUNNER_TEMP/apk"; mkdir -p "$W" && cd "$W"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/filesystem@7 @capacitor/share@7
+          mkdir -p www && cp -R "$GITHUB_WORKSPACE/$APPDIR/app/." www/
+          echo '{"appId":"com.capywu.capypdf","appName":"Capy PDF","webDir":"www","android":{"allowMixedContent":true}}' > capacitor.config.json
+          npx cap add android
+          RES=android/app/src/main/res
+          rm -rf "$RES/mipmap-anydpi-v26"
+          cp -R "$GITHUB_WORKSPACE/Capy-PDF/android/res/." "$RES/"
+          npx cap sync android
+          CODE=$(echo "$VER" | awk -F. '{print $1*10000+$2*100+$3}')
+          sed -i -E "s/versionCode [0-9]+/versionCode $CODE/; s/versionName \"[^\"]*\"/versionName \"$VER\"/" android/app/build.gradle
+          mkdir -p ~/.android && cp "$GITHUB_WORKSPACE/Capy-PDF/android/debug.keystore" ~/.android/debug.keystore
+      - name: 打包 APK
+        run: |
+          cd "$RUNNER_TEMP/apk/android" && chmod +x gradlew && ./gradlew assembleDebug --no-daemon -q
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/Capy-PDF-Android-$VER.apk"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Capy-PDF-Android
+          path: Capy-PDF-Android-*.apk
+          retention-days: 30
+      - name: 發佈到 Releases（可直接下載 APK）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          T="android-v$VER"
+          gh release view "$T" >/dev/null 2>&1 || gh release create "$T" --title "Capy PDF Android $VER" --notes "Capy PDF Android 版 $VER：直接下載 APK 安裝（需允許安裝不明來源的應用程式）。"
+          gh release upload "$T" "Capy-PDF-Android-$VER.apk" --clobber
+
