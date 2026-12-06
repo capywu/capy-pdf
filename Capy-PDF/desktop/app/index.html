@@ -263,7 +263,8 @@ body.altfp #panes .vw,body.altfp #panes .vw *,#panes .vw[data-tool=fpoint],#pane
 #tbDropMark{position:fixed;width:3px;border-radius:2px;background:var(--accent);z-index:350;pointer-events:none;display:none;box-shadow:0 0 6px var(--accent)}
 .tbghost{position:fixed;z-index:360;pointer-events:none;opacity:.9;background:var(--panel);border:1px solid var(--accent);border-radius:9px;box-shadow:var(--shadow);height:36px;min-width:36px;display:flex;align-items:center;justify-content:center;padding:0 8px;gap:6px;color:var(--text)}
 body.tbdrag #tbMain{outline:2px dashed var(--accent);outline-offset:-3px;border-radius:8px}
-#tsearch{display:flex;align-items:center;gap:2px;flex:none;height:34px;padding:0 4px 0 9px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);margin-left:10px}
+#tsearch{display:flex;align-items:center;flex:none;margin-left:8px}#tsearch .tsico{width:34px;height:34px}#tsearch.open .tsico{background:var(--accentSoft);color:var(--accent)}#tsearch.has .tsico::after{content:'';position:absolute;right:5px;top:5px;width:7px;height:7px;border-radius:50%;background:var(--accent)}#tsearch .tsico{position:relative}
+#tsPop{display:none;position:fixed;z-index:61;align-items:center;gap:2px;height:40px;padding:0 4px 0 10px;border:1px solid var(--line);border-radius:11px;background:var(--panel);box-shadow:0 10px 28px rgba(0,0,0,.35)}#tsearch.open #tsPop{display:flex}#tsPop:focus-within{border-color:var(--accent)}
 #tsearch:focus-within{border-color:var(--accent)}
 #tsearch input{border:0;background:transparent;outline:none;color:var(--text);width:170px;font-size:13px;padding:0 4px;height:30px}
 #tsearch .cnt{font-size:11.5px;color:var(--muted);min-width:46px;text-align:right;padding-right:4px;font-variant-numeric:tabular-nums}
@@ -801,7 +802,7 @@ const DEFAULT_PROPS={table:{rows:3,cols:4,color:'#111111',size:11,opacity:1,bc:'
 };
 const FIELDS={table:['tbl','color','size','opacity'],audio:[],fpoint:[],fpen:['color','width','opacity','nib','nibr'],wcolor:['color','width','opacity','wet'],crayon:['color','width','opacity','grain'],chalk:['color','width','opacity','grain'],arc:['color','glow','width','opacity','dash','ends','arcb'],mosaic:['mtext','bs','mstyle','mshuf'],correct:['xtext','color','width','xnote','nsize','npos'],xmark:['color','width','opacity'],shapes:['shapesel'],textsel:[],pdfedit:['reflow'],tbox:['color','opacity'],cover:['color','ctext'],snapshot:[],pen:['color','glow','width','opacity','dash','pressure','smart'],polyline:['color','glow','width','opacity','dash','ends','closesnap'],polygon:['color','outline','glow','width','opacity','dash','fillc','hatch'],poly:['color','outline','glow','width','opacity','dash','fillc','hatch','ends'],underline:['color','width','opacity'],squiggly:['color','width','opacity'],strike:['color','width','opacity'],highlighter:['color','glow','width','opacity'],eraser:['width'],laser:['lcolor','width'],line:['color','glow','width','opacity','dash','ends'],arrow:['color','glow','width','opacity','dash','ends'],rect:['color','outline','glow','width','opacity','dash','fillc','hatch'],ellipse:['color','outline','glow','width','opacity','dash','fillc','hatch'],text:['ttext','tdir','color','font','size','tstyle','tbg','sx','lh','tadj'],note:['ttext','ncolor','ntc','font','size','tstyle','sx','lh','opacity','npaper'],stamp:['ttext','color','opacity','stampsel'],measure:['color','width','cal'],area:['color','outline','width','dash','fillc','hatch','cal'],calibrate:['cal'],image:['imged','opacity']};
 const LASER_COLORS=[['#39ff14','亮綠'],['#ff2d2d','紅'],['#2ea8ff','藍'],['#ffe500','黃'],['#ff2bd6','洋紅'],['#ffffff','白']];
-const APP_VER='11.6';
+const APP_VER='11.7';
 const WHEEL_V4=['pen','highlighter','eraser','select','arrow','rect','text','pan','act:copy','act:paste','act:cut','act:delete'];
 const WHEEL_DEF=['pen','highlighter','eraser','select','rect','text','act:rotcw','act:more','act:copy','act:paste','act:cut','act:delete'];
 const WMORE_DEF=['act:group','act:ungroup','act:rotccw','act:r45cw','act:dup','act:selall','act:undo','act:redo','act:shsave'];
@@ -1040,7 +1041,9 @@ function drawHatch(ctx,a,pathFn,bb){const t=a.hatch;if(!t||t==='none')return;con
  case'earth':{ctx.save();ctx.setLineDash([g*.6,g*.5]);lines(-Math.PI/4,g*1.2);ctx.restore();for(let k=0;k<bb.w*bb.h/(g*g)*.5;k++){ctx.beginPath();ctx.arc(bb.x+r()*bb.w,bb.y+r()*bb.h,g*.06,0,7);ctx.fill()}break}
  case'insul':{const hh=g*2.4;ctx.beginPath();for(let y=bb.y;y<bb.y+bb.h+hh;y+=hh){let up=true;ctx.moveTo(bb.x-g,y+hh/2);for(let x=bb.x-g;x<bb.x+bb.w+g;x+=g*.8){ctx.lineTo(x,up?y+hh*.1:y+hh*.9);up=!up}}ctx.stroke();break}}
  ctx.restore()}
+const LAYERT=new Set(['line','arrow','poly','polyline','arc','measure','cal','area']);
 function drawA(ctx,a,doc){if(a._hidden)return;
+ if(!a._lay&&(a.opacity??1)<.999&&(LAYERT.has(a.type)||a.glow)&&ctx.canvas&&ctx.canvas.width){const cv=ctx.canvas,off=(drawA._off||(drawA._off=document.createElement('canvas')));if(off.width!==cv.width||off.height!==cv.height){off.width=cv.width;off.height=cv.height}const o=off.getContext('2d');o.setTransform(1,0,0,1,0,0);o.clearRect(0,0,off.width,off.height);o.setTransform(ctx.getTransform());drawA(o,{...a,opacity:1,_lay:true},doc);ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha*=(a.opacity??1);ctx.drawImage(off,0,0);ctx.restore();return}
  if(a.glow&&GLOWABLE.has(a.type)){const m=ctx.getTransform(),sc=Math.hypot(m.a,m.b)||1,w=a.width||1;ctx.save();ctx.shadowColor=a.color;
   ctx.shadowBlur=(w*2.4+6)*sc;drawA(ctx,{...a,glow:false},doc);ctx.shadowBlur=(w*.9+2)*sc;drawA(ctx,{...a,glow:false,_core:true,fill:false,fillc:null},doc);ctx.shadowBlur=0;
   drawA(ctx,{...a,glow:false,_core:true,_gw:w,color:'#ffffff',width:Math.max(.4,w*.36),opacity:Math.min(1,(a.opacity??1)+.25),fill:false,ps:a.ps},doc);ctx.restore();return}ctx.save();ctx.globalAlpha=a.opacity??1;ctx.strokeStyle=ctx.fillStyle=a.color||'#000';ctx.lineWidth=a.width||1;ctx.lineCap='round';ctx.lineJoin='round';
@@ -1585,7 +1588,7 @@ async function searchDoc(doc,q){const ql=q.toLowerCase().replace(/\s+/g,'');cons
   pr.sort((p,q2)=>(p.rect.y-q2.rect.y)>4?1:(q2.rect.y-p.rect.y)>4?-1:p.rect.x-q2.rect.x);res.push(...pr);if(res.length>2000)break}
  return res}
 let srchT=0,srchSeq=0;
-async function runSearch(q,opt){opt=opt||{};const doc=cur();if(!doc)return;q=(q||'').trim();S.srchQ=q;const ti=$('#tsIn');if(ti&&document.activeElement!==ti)ti.value=q;const pi=$('#srchIn');if(pi&&document.activeElement!==pi)pi.value=q;
+async function runSearch(q,opt){opt=opt||{};const doc=cur();if(!doc)return;q=(q||'').trim();S.srchQ=q;{const t=$('#tsearch');if(t)t.classList.toggle('has',!!q)}const ti=$('#tsIn');if(ti&&document.activeElement!==ti)ti.value=q;const pi=$('#srchIn');if(pi&&document.activeElement!==pi)pi.value=q;
  const old=new Set((S.srch||[]).map(r=>r.i));const seq=++srchSeq;
  if(!q){S.srch=[];S.srchIdx=-1;S.srchDoc=doc;old.forEach(i=>drawAnn(i));updSearchUI();return}
  const res=await searchDoc(doc,q);if(seq!==srchSeq)return;const prevIdx=S.srchIdx;S.srch=res;S.srchDoc=doc;
@@ -1620,14 +1623,17 @@ function openTR(){const b=$('#trBox')||(()=>{const x=document.createElement('div
   <div class="pr"><span class="lb">排版</span><select id="trMode">${[['auto','智慧排版'],['line','逐行覆蓋'],['para','段落內自動換行'],['fit','段落內換行＋自動縮字'],['push','段落重排＋下方文字移動']].map(([v,n])=>`<option value="${v}" ${md===v?'selected':''}>${n}</option>`).join('')}</select></div>
   <div style="display:flex;gap:8px;margin-top:4px"><button class="btn" data-ts="r1" style="flex:1" title="取代目前這一筆 (Enter)">取代</button><button class="btn pri" data-ts="rall" style="flex:1" title="全部取代 (Ctrl+Enter)">全部取代</button></div>
   <p class="phint" style="margin:10px 0 0">PDF 原文字會用「編輯 PDF 文字」的方式替換並依排版設定重排；文字方塊與便利貼直接修改。可用 Ctrl+Z 復原。</p>`;
- b.style.display='block';const r=$('#tsearch').getBoundingClientRect();b.style.left=Math.max(8,Math.min(innerWidth-b.offsetWidth-8,r.right-b.offsetWidth))+'px';b.style.top=(r.bottom+6)+'px';
+ b.style.display='block';if(!$('#tsearch').classList.contains('open'))tsOpen();const r=$('#tsPop').getBoundingClientRect();b.style.left=Math.max(8,Math.min(innerWidth-b.offsetWidth-8,r.right-b.offsetWidth))+'px';b.style.top=(r.bottom+6)+'px';
  $('#trIn').addEventListener('input',e=>{S.trLast=e.target.value});$('#tsearch [data-ts=rep]').classList.add('on');setTimeout(()=>$('#trIn').focus(),0)}
 function closeTR(){const b=$('#trBox');if(b)b.style.display='none';const t=$('#tsearch [data-ts=rep]');if(t)t.classList.remove('on')}
 document.addEventListener('pointerdown',e=>{const b=$('#trBox');if(b&&b.style.display!=='none'&&!e.target.closest('#trBox,#tsearch'))closeTR()},true);
-function buildTSearch(){const t=$('#tsearch');t.innerHTML=`${ic('search','sm')}<input id="tsIn" placeholder="搜尋文字" spellcheck="false" autocomplete="off" title="搜尋 (Ctrl+F)；Enter 下一筆、Shift+Enter 上一筆"><span class="cnt" id="tsCnt"></span><button class="ib" data-ts="prev" title="上一筆 (Shift+F3)">${ic('up','sm')}</button><button class="ib" data-ts="next" title="下一筆 (F3)">${ic('down','sm')}</button><button class="ib" data-ts="rep" title="尋找並取代 (Ctrl+H)">${ic('replace','sm')}</button>`;
+function tsOpen(){const t=$('#tsearch');if(!t)return;t.classList.add('open');const b=t.querySelector('.tsico').getBoundingClientRect(),pp=$('#tsPop');pp.style.top=(b.bottom+6)+'px';pp.style.left=Math.max(8,Math.min(innerWidth-pp.offsetWidth-8,b.right-pp.offsetWidth))+'px';const i=$('#tsIn');setTimeout(()=>{i.focus();i.select()},0)}
+function tsClose(){const t=$('#tsearch');if(t)t.classList.remove('open');closeTR()}
+document.addEventListener('pointerdown',e=>{const t=$('#tsearch');if(t&&t.classList.contains('open')&&!e.target.closest('#tsearch,#trBox'))tsClose()},true);
+function buildTSearch(){const t=$('#tsearch');t.innerHTML=`<button class="ib tsico" data-ts="open" title="搜尋文字 (Ctrl+F)">${ic('search')}</button><div id="tsPop">${ic('search','sm')}<input id="tsIn" placeholder="搜尋文字" spellcheck="false" autocomplete="off" title="搜尋 (Ctrl+F)；Enter 下一筆、Shift+Enter 上一筆"><span class="cnt" id="tsCnt"></span><button class="ib" data-ts="prev" title="上一筆 (Shift+F3)">${ic('up','sm')}</button><button class="ib" data-ts="next" title="下一筆 (F3)">${ic('down','sm')}</button><button class="ib" data-ts="rep" title="尋找並取代 (Ctrl+H)">${ic('replace','sm')}</button><button class="ib" data-ts="close" title="收起 (Esc)">${ic('close','sm')}</button></div>`;
  const inp=$('#tsIn');inp.addEventListener('input',()=>{clearTimeout(srchT);srchT=setTimeout(()=>runSearch(inp.value),260)});
- inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'||e.key==='F3'){e.preventDefault();clearTimeout(srchT);if(inp.value.trim()!==S.srchQ||S.srchDoc!==cur())runSearch(inp.value);else stepSearch(e.shiftKey?-1:1)}else if(e.key==='Escape'){inp.value='';runSearch('');inp.blur()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='h'){e.preventDefault();openTR()}});
- t.addEventListener('click',e=>{const b=e.target.closest('[data-ts]');if(!b)return;const k=b.dataset.ts;if(k==='prev')stepSearch(-1);else if(k==='next')stepSearch(1);else if(k==='rep'){const x=$('#trBox');if(x&&x.style.display!=='none')closeTR();else openTR()}})}
+ inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'||e.key==='F3'){e.preventDefault();clearTimeout(srchT);if(inp.value.trim()!==S.srchQ||S.srchDoc!==cur())runSearch(inp.value);else stepSearch(e.shiftKey?-1:1)}else if(e.key==='Escape'){if(inp.value){inp.value='';runSearch('')}else tsClose();inp.blur()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='h'){e.preventDefault();openTR()}});
+ t.addEventListener('click',e=>{const b=e.target.closest('[data-ts]');if(!b)return;const k=b.dataset.ts;if(k==='open'){t.classList.contains('open')?tsClose():tsOpen();return}if(k==='close'){tsClose();return}if(k==='prev')stepSearch(-1);else if(k==='next')stepSearch(1);else if(k==='rep'){const x=$('#trBox');if(x&&x.style.display!=='none')closeTR();else openTR()}})}
 buildTSearch();
 function stepSearch(d){if(!S.srch||!S.srch.length||S.srchDoc!==cur()){if(S.srchQ)runSearch(S.srchQ);return}S.srchIdx=(S.srchIdx+d+S.srch.length)%S.srch.length;gotoSearch(S.srchIdx);updSearchUI()}
 function gotoSearch(n){const r=S.srch&&S.srch[n];if(!r)return;const prevI=S.srch[S.srchIdx]&&S.srch[S.srchIdx].i;S.srchIdx=n;if(prevI!=null&&prevI!==r.i)drawAnn(prevI);updSearchUI();scrollToPage(r.i);S.flash={page:r.i,rects:[r.rect],until:Date.now()+1800};const doc=cur(),pe=pageEls[r.i];if(pe&&S.viewMode!=='single'){const[X,Y]=applyM(pageMatrix(doc.pages[r.i],doc.zoom),r.rect.x,r.rect.y);viewer.scrollTo({top:pe.el.offsetTop+Y-viewer.clientHeight/3,behavior:'smooth'})}drawAnn(r.i);setTimeout(()=>drawAnn(r.i),1900)}
@@ -1687,7 +1693,7 @@ function clearSel(){if(!S.sel)return;const p=S.sel.page;S.sel=null;drawAnn(p);re
 function setSel(page,ids){const old=S.sel&&S.sel.page;S.sel=ids.length?{page,ids:new Set(ids)}:null;if(old!=null&&old!==page)drawAnn(old);drawAnn(page);renderProps();schedulePanel()}
 function topHit(i,pt){const d=cur(),tol=5/d.zoom,an=d.pages[i].annots;for(let k=an.length-1;k>=0;k--){const a=an[k];if(layerVis(d,a.layer)&&hit(a,pt.x,pt.y,tol))return a}return null}
 function deleteSel(){const d=cur();if(!S.sel)return;pushUndo();const pg=d.pages[S.sel.page];pg.annots=pg.annots.filter(a=>!S.sel.ids.has(a.id));const p=S.sel.page;S.sel=null;changed(p);renderProps()}
-function copySel(){const sel=selAnnots();if(sel.length){S.clip=structuredClone(sel);toast('已複製 '+sel.length+' 個註解')}}
+function copySel(){const sel=selAnnots();if(sel.length){S.clip=structuredClone(sel);S.clipT=Date.now();S.clipMark='capy-pdf-clip:'+nid();S.clipMarkOK=false;try{navigator.clipboard.writeText(S.clipMark).then(()=>{S.clipMarkOK=true}).catch(()=>{})}catch(e){}toast('已複製 '+sel.length+' 個註解')}}
 function pasteClip(at){const d=cur();if(!d||!S.clip){toast('剪貼簿是空的');return}const i=at?at.page:S.curPage;pushUndo();const gmap={};let off=[12,12];if(at){const b=unionBox(S.clip);off=[at.x-(b.x+b.w/2),at.y-(b.y+b.h/2)]}const items=structuredClone(S.clip).map(a=>{a.id=nid();a.layer=d.activeLayer;if(a.grp)a.grp=gmap[a.grp]||(gmap[a.grp]='g'+nid());moveA(a,off[0],off[1]);return a});if(!at)S.clip.forEach(a=>moveA(a,12,12));d.pages[i].annots.push(...items);setTool('select',true);setSel(i,items.map(a=>a.id));changed(i)}
 
 /* ---------- pointer ---------- */
@@ -1988,7 +1994,8 @@ const allGroups=()=>CATS.flatMap(c=>catGroups(c.id));
 function selInfo(){const n=S.sel?S.sel.ids.size:0;return{n,units:n?new Set(selAnnots().map(a=>a.grp||a.id)).size:0}}
 function itemBtn(k,io,si,gid){if(k[0]==='|')return`<span class="sep2 subsep" data-sk="${k}" data-sg="${gid||''}" title="分隔線（長按拖曳、右鍵刪除）"></span>`;const _r=itemBtn0(k,io,si);return gid?_r.replace(/^<(button|span)/,`<$1 data-sk="${k}" data-sg="${gid}"`):_r}
 function itemBtn0(k,io,si){if(TOOLS[k]){const T=TOOLS[k];return`<button class="tb ${S.tool===k?'on':''} ${io?'io':''}" data-tool="${k}" data-subtool="1" data-tip="${T.name}${T.key?'（'+T.key+'）':''}｜連點兩下：快速設定｜右鍵：加入常用工具列">${ic(T.icon)}${io?'':`<span class="lbl">${T.name}</span>`}</button>`}
- const A=ACTS[k];if(!A)return'';const need=A[3]||0,ok=need===0||(need===1?si.n>0:need===2?si.units>=2:si.units>=3);return`<button class="tb io ${ok?'':'dis'}" data-wa="${k}" data-tip="${A[0]}${need>=2?'（需選取 '+need+' 個以上）':need===1?'（需先選取）':''}">${ic(A[1])}</button>`}
+ const A=ACTS[k];if(!A)return'';const need=A[3]||0,ok=need===0||(need===1?si.n>0:need===2?si.units>=2:si.units>=3),sl=!io&&ACT_SHORT[k];return`<button class="tb ${sl?'':'io'} ${ok?'':'dis'}" data-wa="${k}" data-tip="${A[0]}${need>=2?'（需選取 '+need+' 個以上）':need===1?'（需先選取）':''}">${ic(A[1])}${sl?`<span class="lbl">${sl}</span>`:''}</button>`}
+const ACT_SHORT={'act:imgfile':'圖片檔','act:imgweb':'網路圖庫','act:rec':'錄音'};
 function renderSubbar(){const el=$('#subbar');if(!el)return;const doc=cur();if(!doc){el.innerHTML='';renderFtbs();return}el.style.display=S.subHidden?'none':'';{const si0=selInfo();document.querySelectorAll('#tbMain .ti.pin[data-wa]').forEach(b=>{const A=ACTS[b.dataset.wa];if(!A)return;const need=A[3]||0;b.classList.toggle('dis',!(need===0||(need===1?si0.n>0:need===2?si0.units>=2:si0.units>=3)))});document.querySelectorAll('#tbMain [data-tool]').forEach(b=>b.classList.toggle('on',S.tool===b.dataset.tool))}const c=CATS.find(x=>x.id===S.toolCat)||CATS[1],si=selInfo(),io=c.id==='edit';let h=`<span class="sbt">${c.name}</span>`,first=true,shown=0;
  for(const g of catGroups(c.id)){if(S.ftb[g.id])continue;if(!first)h+='<span class="sep2"></span>';first=false;shown++;h+=`<span class="grp" data-g="${g.id}"><span class="grip" data-gg="${g.id}" data-tip="拖曳「${g.n}」到畫面上，變成獨立工具列（可吸附在右側）">${ic('grip','sm')}</span>${g.it.map(k=>itemBtn(k,io,si,g.id)).join('')}</span>`}
  if(!shown)h+='<span class="hint">這一類的工具都已拉出成獨立工具列；把工具列拖回這裡即可放回</span>';el.innerHTML=h;renderFtbs()}
@@ -3241,7 +3248,7 @@ async function insertImage(file,page,pt){const doc=cur();if(!doc)return;let src;
  pushUndo();const a={id:nid(),type:'image',layer:doc.activeLayer,x:pt.x-w/2,y:pt.y-h/2,w,h,src,opacity:1};if(upRot(pg))a.rot=upRot(pg);pg.annots.push(a);setTool('select',true);setSel(page,[a.id]);changed(page);if(!S._multiIns)openImgEdit(page,a)}
 $('#fImg').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const p=S.pendingImg||{};S.pendingImg=null;insertImage(f,p.page,p.pt)});
 $('#fOpen').addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';for(const f of fs)await openAnyFile(f)});
-document.addEventListener('paste',e=>{if(e.target.closest&&e.target.closest('input,textarea'))return;if(!cur())return;const items=[...(e.clipboardData?.items||[])];const imgItem=items.find(it=>it.type.startsWith('image/'));
+document.addEventListener('paste',e=>{if(e.target.closest&&e.target.closest('input,textarea'))return;if(!cur())return;const items=[...(e.clipboardData?.items||[])];const txt=e.clipboardData?.getData('text/plain')||'';if(S.clip&&(txt===S.clipMark||(!S.clipMarkOK&&S.clipT&&Date.now()-S.clipT<10*60000&&!items.some(it=>it.kind==='file'&&it.type.startsWith('image/')&&false)))){e.preventDefault();pasteClip();return}const imgItem=items.find(it=>it.type.startsWith('image/'));
  if(imgItem){e.preventDefault();insertImage(imgItem.getAsFile(),S.curPage,null);return}if(S.clip){e.preventDefault();pasteClip()}});
 let dragDepth=0;
 window.addEventListener('dragenter',e=>{const ty=e.dataTransfer?.types||[];if(ty.includes('Files')||(cur()&&(ty.includes('text/uri-list')||ty.includes('text/html')))){dragDepth++;document.body.classList.add('dragging')}});
@@ -3408,7 +3415,7 @@ document.addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('i
  if(ctrl&&lk==='c'){if(S.tsel2){applyTextMark('copy');return}copySel();return}
  if(ctrl&&lk==='x'){e.preventDefault();if(S.sel){copySel();deleteSel()}return}
  if(ctrl&&lk==='g'){e.preventDefault();groupSel(!e.shiftKey);return}
- if(ctrl&&lk==='f'){e.preventDefault();const t=$('#tsIn');if(t){t.focus();t.select()}return}
+ if(ctrl&&lk==='f'){e.preventDefault();tsOpen();return}
  if(ctrl&&lk==='h'){e.preventDefault();openTR();return}
  if(k==='F3'){e.preventDefault();stepSearch(e.shiftKey?-1:1);return}
  if(ctrl&&lk==='d'){e.preventDefault();copySel();pasteClip();return}
@@ -3541,7 +3548,7 @@ window.addEventListener('blur',()=>{S.shiftDown=false;spaceDown=false;viewer.cla
 window.addEventListener('pagehide',()=>saveCfg());
 if(HOST&&HOST.onMenuCmd)HOST.onMenuCmd(c=>{const ae=document.activeElement,inInput=!!ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA'||ae.tagName==='SELECT'||ae.isContentEditable);const d=cur();
  if(c==='open')return openDialog();if(c==='help')return helpDialog();if(!d)return;
- if(c==='save')return saveDoc(d,false);if(c==='saveas')return saveDoc(d,true);if(c==='export')return exportDialog();if(c==='saveproj'){const d=cur();if(d)saveProject(d,!d.isProj);return}if(c==='saveprojas'){const d=cur();if(d)saveProject(d,true);return}if(c==='print')return printDialog();if(c==='find'){const t=$('#tsIn');if(t){t.focus();t.select()}return}if(c==='replace')return openTR();
+ if(c==='save')return saveDoc(d,false);if(c==='saveas')return saveDoc(d,true);if(c==='export')return exportDialog();if(c==='saveproj'){const d=cur();if(d)saveProject(d,!d.isProj);return}if(c==='saveprojas'){const d=cur();if(d)saveProject(d,true);return}if(c==='print')return printDialog();if(c==='find'){tsOpen();return}if(c==='replace')return openTR();
  if(c==='zoomin')return zoomBy(1.2);if(c==='zoomout')return zoomBy(1/1.2);if(c==='zoom100')return setZoom(1);
  if(inInput||$('.ov'))return;
  if(c==='undo')return undo();if(c==='redo')return redo();if(c==='copy'){if(S.tsel2)return applyTextMark('copy');return copySel()}if(c==='cut'){if(S.sel){copySel();deleteSel()}return}if(c==='paste'){if(S.clip)pasteClip();return}
