@@ -48,7 +48,7 @@ function macMenu() {
     { role: 'help', label: '說明', submenu: [{ label: '快捷鍵一覽', click: send('help') }] }
   ]);
 }
-const pdfArgs = argv => argv.slice(1).filter(a => /\.(pdf|capypdf)$/i.test(a) && fs.existsSync(a));
+const pdfArgs = argv => argv.slice(1).filter(a => /\.(pdf|capypdf|png|jpe?g|webp|bmp|gif|tiff?|heic|heif|dxf|svg)$/i.test(a) && fs.existsSync(a));
 
 function sendFiles(files) {
   for (const f of files) {
@@ -70,16 +70,34 @@ if (!app.requestSingleInstanceLock()) {
 
   // 開啟／儲存／另存新檔（給網頁端呼叫）
   ipcMain.handle('open-pdf', async () => {
-    const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'PDF 文件與 Capy 專案檔', extensions: ['pdf', 'capypdf'] }, { name: 'PDF 文件', extensions: ['pdf'] }, { name: 'Capy PDF 專案檔（可繼續編輯）', extensions: ['capypdf'] }] });
+    const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: [{ name: '所有支援的檔案', extensions: ['pdf', 'capypdf', 'png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'tif', 'tiff', 'heic', 'heif', 'dxf', 'svg'] }, { name: 'PDF 文件', extensions: ['pdf'] }, { name: '圖片（PNG、JPG、TIFF、HEIC…）', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'tif', 'tiff', 'heic', 'heif'] }, { name: 'AutoCAD DXF', extensions: ['dxf'] }, { name: 'SVG 向量圖', extensions: ['svg'] }, { name: 'Capy PDF 專案檔（可繼續編輯）', extensions: ['capypdf'] }] });
     if (r.canceled) return [];
     return r.filePaths.map(p => ({ name: path.basename(p), data: fs.readFileSync(p), path: p }));
   });
   ipcMain.on('set-theme', (_e, dark) => { try { if (win && process.platform !== 'darwin' && win.setTitleBarOverlay) win.setTitleBarOverlay(dark ? { color: '#1c1c20', symbolColor: '#d4d4d8' } : { color: '#f8f8fa', symbolColor: '#3f3f46' }); } catch (e) { } });
   ipcMain.handle('read-font', async (_e, n) => { if (!/^seal\d+\.woff$/.test(String(n))) return null; try { return fs.readFileSync(path.join(__dirname, 'app', 'fonts', n)); } catch (e) { return null; } });
+  // 用作業系統內建解碼器把 HEIC／特殊 TIFF 轉成 PNG（Windows：WIC；macOS：sips）
+  ipcMain.handle('convert-image', async (_e, data, ext) => {
+    const os = require('os'), { execFile } = require('child_process');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'capy-'));
+    const inp = path.join(tmp, 'in.' + (String(ext).replace(/[^a-z0-9]/gi, '').slice(0, 5) || 'img')), out = path.join(tmp, 'out');
+    const run = (cmd, args) => new Promise(res => execFile(cmd, args, { timeout: 90000, windowsHide: true }, err => res(!err)));
+    try {
+      fs.writeFileSync(inp, Buffer.from(data));
+      if (process.platform === 'win32') {
+        const q = s => s.replace(/'/g, "''");
+        const ps = `Add-Type -AssemblyName PresentationCore;$d=[System.Windows.Media.Imaging.BitmapDecoder]::Create([Uri]'${q(inp)}',[System.Windows.Media.Imaging.BitmapCreateOptions]::PreservePixelFormat,[System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad);$i=0;foreach($f in $d.Frames){$e=New-Object System.Windows.Media.Imaging.PngBitmapEncoder;$e.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($f));$s=[IO.File]::Create('${q(out)}'+$i+'.png');$e.Save($s);$s.Close();$i++}`;
+        await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-Command', ps]);
+      } else if (process.platform === 'darwin') {
+        await run('/usr/bin/sips', ['-s', 'format', 'png', inp, '--out', out + '0.png']);
+      } else return [];
+      return fs.readdirSync(tmp).filter(f => /^out\d+\.png$/.test(f)).sort((a, b) => parseInt(a.slice(3)) - parseInt(b.slice(3))).map(f => fs.readFileSync(path.join(tmp, f)));
+    } catch (e) { return []; } finally { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { } }
+  });
   ipcMain.handle('save-pdf', async (_e, p, data) => { fs.writeFileSync(p, Buffer.from(data)); return true; });
   ipcMain.handle('save-as', async (_e, name, data) => {
     const ext = String(name).split('.').pop().toLowerCase();
-    const F = ext === 'docx' ? { name: 'Word 文件', extensions: ['docx'] } : ext === 'capypdf' ? { name: 'Capy PDF 專案檔（可繼續編輯）', extensions: ['capypdf'] } : { name: 'PDF 文件', extensions: ['pdf'] };
+    const F = ext === 'docx' ? { name: 'Word 文件', extensions: ['docx'] } : ext === 'dxf' ? { name: 'DXF 圖面', extensions: ['dxf'] } : ext === 'png' ? { name: 'PNG 圖片', extensions: ['png'] } : (ext === 'jpg' || ext === 'jpeg') ? { name: 'JPG 圖片', extensions: ['jpg'] } : ext === 'capypdf' ? { name: 'Capy PDF 專案檔（可繼續編輯）', extensions: ['capypdf'] } : { name: 'PDF 文件', extensions: ['pdf'] };
     const r = await dialog.showSaveDialog(win, { defaultPath: name, filters: [F] });
     if (r.canceled || !r.filePath) return null;
     fs.writeFileSync(r.filePath, Buffer.from(data));
