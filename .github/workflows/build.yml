@@ -116,7 +116,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
       - name: 建立 Android 專案（Capacitor）
         run: |
           APPDIR=$(dirname "$(find . -maxdepth 4 -name package.json -not -path '*/node_modules/*' -exec grep -l '"capy-pdf"' {} + | head -1)")
