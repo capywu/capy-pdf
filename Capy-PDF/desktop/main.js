@@ -62,7 +62,8 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   // 已開啟時再用 Capy 開 PDF：在原視窗開新分頁
   app.on('second-instance', (_e, argv) => {
-    if (!win) return;
+    if (!win || win.isDestroyed()) return;
+    if (!win.isVisible()) win.show();
     if (win.isMinimized()) win.restore();
     win.focus();
     sendFiles(pdfArgs(argv));
@@ -176,18 +177,19 @@ addEventListener('mouseup',e=>{if(!s)return;const x=Math.min(s.x,e.clientX),y=Ma
     let disp = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
     if (delay > 0) { await capCountdown(delay, disp); disp = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()); }
     let img = null;
+    const lim = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
     try {
       const all = screen.getAllDisplays(); let mw = 0, mh = 0; for (const d of all) { mw = Math.max(mw, Math.round(d.size.width * d.scaleFactor)); mh = Math.max(mh, Math.round(d.size.height * d.scaleFactor)); }
       if (o.mode === 'window') {
-        const ss = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: mw, height: mh } });
+        const ss = (await lim(desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: mw, height: mh } }), 15000)) || [];
         const s = ss.find(x => x.id === o.id) || ss.find(x => o.id && x.id.split(':')[1] === String(o.id).split(':')[1]); img = s && s.thumbnail;
       } else {
         const sz = { width: Math.round(disp.size.width * disp.scaleFactor), height: Math.round(disp.size.height * disp.scaleFactor) };
-        const ss = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: sz });
+        const ss = (await lim(desktopCapturer.getSources({ types: ['screen'], thumbnailSize: sz }), 15000)) || [];
         const s = ss.find(x => String(x.display_id) === String(disp.id)) || ss[0]; img = s && s.thumbnail;
-        if (o.mode === 'region' && img && !img.isEmpty()) { const r = await capRegion(img, disp); img = r ? img.crop(r) : null; }
+        if (o.mode === 'region' && img && !img.isEmpty()) { const r = await lim(capRegion(img, disp), 180000); img = r ? img.crop(r) : null; }
       }
-    } finally {
+    } catch (e) { img = null; } finally {
       win.show(); if (wasFull) win.setFullScreen(true); else if (wasMax) win.maximize(); win.focus();
     }
     return img && !img.isEmpty() ? img.toPNG() : null;
@@ -216,7 +218,8 @@ addEventListener('mouseup',e=>{if(!s)return;const x=Math.min(s.x,e.clientX),y=Ma
       ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 13 } } : { titleBarStyle: 'hidden', titleBarOverlay: { color: '#1c1c20', symbolColor: '#d4d4d8', height: 40 } }),
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true }
     });
-    win.once('ready-to-show', () => { if (!st || st.maximized) win.maximize(); if (st && st.fullscreen) win.setFullScreen(true); win.show(); });
+    let shown = false; const showWin = () => { if (shown || !win || win.isDestroyed()) return; shown = true; if (!st || st.maximized) win.maximize(); if (st && st.fullscreen) win.setFullScreen(true); win.show(); win.focus(); };
+    win.once('ready-to-show', showWin); setTimeout(showWin, 4000); win.webContents.once('did-finish-load', () => setTimeout(showWin, 300));
     let stT = 0; const queueState = () => { clearTimeout(stT); stT = setTimeout(saveState, 500); };
     win.on('resize', queueState); win.on('move', queueState); win.on('maximize', queueState); win.on('unmaximize', queueState);
 
